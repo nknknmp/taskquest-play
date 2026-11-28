@@ -74,9 +74,36 @@
   }
   function passable(x, y) {
     const tile = tileAt(x, y);
-    if (!tile || gateAt(x, y) || npcAt(x, y)) return false;
+    if (!tile || gateAt(x, y) || npcAt(x, y) || Life.carAt(map(), x, y)) return false;
     if (warpAt(x, y)) return true;
     return !tile.solid && !objectBlocks(x, y);
+  }
+
+  // ---------- 勝手に動くもの（車と 人。仕組みは life.js） ----------
+  const carFrame = (name) => frame(name);
+  // 主人公が いるマス（歩いている途中は 前と先の 両方）
+  const heroCells = () => (walk ? [[save.x, save.y], [walk.fx, walk.fy]] : [[save.x, save.y]]);
+  function npcCanStep(x, y, self) {
+    const tile = tileAt(x, y);
+    if (!tile || tile.solid || gateAt(x, y) || warpAt(x, y) || objectBlocks(x, y)) return false;
+    if (heroCells().some(([hx, hy]) => hx === x && hy === y)) return false;
+    return !(map().npcs || []).some((n) => n !== self && n.x === x && n.y === y);
+  }
+  let lastTick = 0;
+  let livingMap = null;
+  function live(now) {
+    const m = map();
+    const dt = Math.min(0.05, (now - (lastTick || now)) / 1000); // アプリに戻った直後に 飛ばないように
+    lastTick = now;
+    const art = artOf(m);
+    if (m.traffic && art.sheet) {
+      if (livingMap !== m) {
+        livingMap = m;
+        Life.clearOf(m, save.x, save.y, carFrame);
+      }
+      Life.updateCars(m, dt, heroCells(), carFrame);
+    } else if (!m.traffic) livingMap = null;
+    (m.npcs || []).forEach((n) => Life.updateNpc(n, now, save.opened, !!talking, npcCanStep));
   }
 
   // ---------- 会話 ----------
@@ -201,11 +228,14 @@
     const [dx, dy] = DIRS[save.dir];
     const x = save.x + dx;
     const y = save.y + dy;
-    const n = npcAt(x, y);
+    // reach: 2 の人は、受付や 鉄格子ごしに 1マス先でも 話せる
+    const far = npcAt(x + dx, y + dy);
+    const n = npcAt(x, y) || (far && far.reach === 2 ? far : null);
     if (n) {
       n.facing = BACK[save.dir];
-      const alt = (n.after || []).find((a) => save.opened[a.gate]);
-      return say(n.name, alt ? alt.talk : n.talk);
+      Life.setUp(n, save.opened);
+      // 話し終わったら 少し間をおいて 自分の用事に戻る
+      return say(n.name, Life.linesFor(n, save.opened), () => { n.life.until = performance.now() + 1200; });
     }
     const g = gateAt(x, y);
     if (g) return tryGate(g);
@@ -406,8 +436,10 @@
       }
     });
     (m.npcs || []).forEach((n) => {
-      list.push([(n.y + 1) * T, () => drawChara(n.img, n.x * T - cx, n.y * T - cy, n.facing || n.dir || 'down', 0)]);
+      const q = Life.npcPose(n, now);
+      list.push([(q.y + 1) * T, () => drawChara(n.img, Math.round(q.x * T) - cx, Math.round(q.y * T) - cy, n.facing || n.dir || 'down', q.frame)]);
     });
+    if (m.traffic && artOf(m).sheet) Life.drawCars(m, list, ctx, artOf(m).sheet, carFrame, cx, cy);
     const pose = walk && p < 0.75 ? (step % 2 ? 1 : 3) : 0;
     list.push([hy + T + 0.1, () => drawChara('hero', Math.round(hx) - cx, Math.round(hy) - cy, save.dir, pose)]);
     list.sort((a, b) => a[0] - b[0]).forEach((e) => e[1]());
@@ -415,6 +447,7 @@
 
   function loop(now) {
     update(now);
+    live(now);
     Sound.bgm(map().bgm || null);
     draw(now);
     requestAnimationFrame(loop);

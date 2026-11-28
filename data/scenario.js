@@ -1,5 +1,7 @@
 // シナリオ：地図・人・会話・関門は このファイルに書く。書き方は 使い方.txt。
-// 今 入っているのは 仕組みを試すための 見本。自由に書き換えてよい。
+//
+// 主人公 ラリー: 田舎町の 警察官。事件が大好きなのに、この町では 大した事件が 起きないのが 不満。
+// 一人称は「俺」。調べたときの せりふは ラリーの心の声。
 window.SCENARIO = {
   // 地図の形を大きく変えたら この数字を1つ増やす（前のセーブは 場所だけ最初に戻る）
   version: 7,
@@ -18,6 +20,8 @@ window.SCENARIO = {
     '-': { img: 'road_line_h' },
     'U': { img: 'walk_curb_top', odd: 'walk_curb_top_plain' },
     'B': { img: 'walk_bottom', odd: 'walk_bottom_plain' },
+    // 繁華街の 店の前の 舗装
+    'P': { img: 'plaza', odd: 'plaza_plain' },
     'f': { img: 'floor_wood' },
     't': { img: 'sidewalk' },
     'm': { img: 'mat' },
@@ -32,9 +36,18 @@ window.SCENARIO = {
   // 人の見た目。style は 'short' 'long' 'bald' 'bun' 'spiky'。色は 好きに変えられる
   // extra: 'glasses' 'hat' 'bandana' 'bow' 'beard' 'apron' 'belt'（extraColor で色）
   looks: {
-    hero: { skin: '#fdeee6', hair: '#1c1a22', style: 'short', outfit: '#8fb8de', pants: '#4a5a8a' },
-    npc_a: { skin: '#fbe3cf', hair: '#5a4060', style: 'long', outfit: '#b8a0c8', pants: '#a08a70' },
-    npc_b: { skin: '#f3cfae', hair: '#6b4a2f', style: 'spiky', outfit: '#9ccf8f', pants: '#6a7a4a' },
+    // ラリー（主人公）。金髪、紺の制服
+    hero: { skin: '#fdeee6', hair: '#f0cc58', style: 'short', outfit: '#3d5a9c', pants: '#27345c', extra: 'belt' },
+    // 警察署の人たち
+    chief: { skin: '#f0c8a8', hair: '#b8b4b0', style: 'bald', outfit: '#2c3c6c', pants: '#222a48', extra: 'beard', extraColor: '#c8c4c0' },
+    dorothy: { skin: '#fbdcc4', hair: '#a8583c', style: 'bun', outfit: '#a8c4e0', pants: '#4a5278', extra: 'glasses' },
+    maggie: { skin: '#e8b890', hair: '#4a2c22', style: 'long', outfit: '#3d5a9c', pants: '#27345c', extra: 'belt' },
+    walt: { skin: '#fbe3cf', hair: '#2e2a30', style: 'spiky', outfit: '#eceef2', pants: '#6a6a78', extra: 'glasses' },
+    buddy: { skin: '#e8b898', hair: '#8a7a68', style: 'spiky', outfit: '#9a8a6a', pants: '#5a5248', extra: 'beard', extraColor: '#8a7a68' },
+    // マーサ（緑の家）。植え込みの世話が 日課。世話好きで 少し心配性
+    martha: { skin: '#fbe3cf', hair: '#9a8a84', style: 'bun', outfit: '#b8a0c8', pants: '#8a7a68', extra: 'apron' },
+    // テオ（れんがの家）。黄色の家の 友だちに 借りた漫画を 返したい。返すのが 2週間 遅れている
+    teo: { skin: '#f3cfae', hair: '#6b4a2f', style: 'spiky', outfit: '#9ccf8f', pants: '#6a7a4a' },
   },
 
   maps: {
@@ -98,9 +111,7 @@ window.SCENARIO = {
         { x: 3, y: 8, w: 2, text: ['暖炉だ。火は ついていない。'] },
         { x: 1, y: 8, w: 2, text: ['本棚だ。'] },
       ],
-      npcs: [
-        { img: 'npc_a', x: 5, y: 12, dir: 'left', name: '住人A', talk: ['こんにちは。', '下の赤いマットから 外に出られるよ。'] },
-      ],
+      npcs: [],
     },
 
     // ---------- 主人公の家 2階 ----------
@@ -161,10 +172,245 @@ window.SCENARIO = {
         { x: 11, y: 3, to: 'floor1', tx: 10, ty: 5, dir: 'down' },
       ],
       looks: [
-        { x: 1, y: 2, h: 2, text: ['自分のベッドだ。'] },
-        { x: 5, y: 2, w: 2, text: ['本棚だ。'] },
+        { x: 1, y: 2, h: 2, text: ['俺のベッドだ。', '大事件を 解決する夢を 見ていた気がする。'] },
+        { x: 5, y: 2, w: 2, text: ['推理小説が ぎっしり並んでいる。', '現実の町も、これくらい 事件が起きればなあ。'] },
+        { x: 3, y: 3, text: ['机の上は、都会の事件の 新聞の切り抜きだらけだ。'] },
       ],
       npcs: [],
+    },
+
+    // ---------- メインストリート（繁華街。住宅の通りの 西の端から 来る） ----------
+    // 建物の絵は tools/downtown.py。事件が 起こりそうな場所: 路地裏（ゴミ箱とコンテナ）、公衆電話、バー、ガソリンスタンド
+    town: {
+      bgm: 'outside',
+      tile: 32,
+      tiles: [
+        '........................................................................',
+        '........................................................................',
+        '........................................................................',
+        '........................................................................',
+        '........................................................................',
+        '........................................................................',
+        '........................................................................',
+        '........................................................................',
+        '........................................................................',
+        '........................................................................',
+        '.............PPPPPPPPPPPP...............................................',
+        '.............PPPPPPPPPPPP...............................................',
+        '.............PPPPPPPPPPPP...............................................',
+        '.............PPPPPPPPPPPP...............................................',
+        '.............PPPPPPPPPPPP...............................................',
+        'PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP',
+        'PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP',
+        'PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP',
+        'TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT',
+        'CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC',
+        '########################################################################',
+        '########################################################################',
+        '------------------------------------------------------------------------',
+        '########################################################################',
+        '########################################################################',
+        'UUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUU',
+        'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB',
+        '........................................................................',
+      ],
+      objects: [
+        ['tree_big', 0, 0],
+        ['tree_big', 3, 0],
+        ['tree_big', 6, 0],
+        ['tree_big', 9, 0],
+        ['tree_big', 12, 0],
+        ['tree_big', 15, 0],
+        ['tree_big', 18, 0],
+        ['tree_big', 21, 0],
+        ['tree_big', 24, 0],
+        ['tree_big', 27, 0],
+        ['tree_big', 30, 0],
+        ['tree_big', 33, 0],
+        ['tree_big', 36, 0],
+        ['tree_big', 39, 0],
+        ['tree_big', 42, 0],
+        ['tree_big', 45, 0],
+        ['tree_big', 48, 0],
+        ['tree_big', 51, 0],
+        ['tree_big', 54, 0],
+        ['tree_big', 57, 0],
+        ['tree_big', 60, 0],
+        ['tree_big', 63, 0],
+        ['tree_big', 66, 0],
+        ['tree_big', 69, 0],
+        ['tree_big', 1, 1],
+        ['tree_big', 4, 1],
+        ['tree_big', 7, 1],
+        ['tree_big', 10, 1],
+        ['tree_big', 13, 1],
+        ['tree_big', 16, 1],
+        ['tree_big', 19, 1],
+        ['tree_big', 22, 1],
+        ['tree_big', 25, 1],
+        ['tree_big', 28, 1],
+        ['tree_big', 31, 1],
+        ['tree_big', 34, 1],
+        ['tree_big', 37, 1],
+        ['tree_big', 40, 1],
+        ['tree_big', 43, 1],
+        ['tree_big', 46, 1],
+        ['tree_big', 49, 1],
+        ['tree_big', 52, 1],
+        ['tree_big', 55, 1],
+        ['tree_big', 58, 1],
+        ['tree_big', 61, 1],
+        ['tree_big', 64, 1],
+        ['tree_big', 67, 1],
+        ['bld_bait', 3, 9],
+        ['bld_gas', 13, 4],
+        ['bld_bar', 31, 7],
+        ['bld_market', 40, 3],
+        ['bld_police', 61, 2],
+        ['dw_fir', 0, 5],
+        ['dw_bush_round', 1, 13],
+        ['dw_fir', 8, 3],
+        ['gas_price', 10, 10],
+        ['container', 26, 10],
+        ['dumpster_full', 27, 13],
+        ['dw_tree_bare', 29, 5],
+        ['dumpster', 36, 11],
+        ['payphone', 37, 13],
+        ['dw_fir', 33, 2],
+        ['dw_fir', 26, 3],
+        ['car_police', 56, 15],
+        ['dw_bed_white', 59, 10],
+        ['dw_fir', 68, 5],
+        ['dw_hydrangea_blue', 69, 13],
+        ['dw_bed_yellow', 68, 15],
+        ['dw_bush_round', 11, 26],
+        ['dw_bush_round', 47, 26],
+        ['lamp', 1, 13],
+        ['lamp', 29, 13],
+        ['lamp', 53, 13],
+        ['lamp', 70, 13],
+        ['hydrant', 60, 18],
+        ['recycle_bin', 38, 14],
+        ['tree_slim', 55, 5],
+        ['tree', 58, 4],
+        ['tree', 22, 2],
+      ],
+      warps: [
+        { x: 71, y: 18, to: 'street', tx: 1, ty: 18, dir: 'right' },
+        { x: 71, y: 19, to: 'street', tx: 1, ty: 19, dir: 'right' },
+        // 警察署の入り口
+        { x: 64, y: 14, to: 'police', tx: 10, ty: 13, dir: 'up' },
+      ],
+      // せりふは ラリーの 心の声
+      looks: [
+        { x: 6, y: 14, text: ['釣りえさ屋だ。', '盗まれるとしたら、ミミズくらいだな。'] },
+        { x: 16, y: 14, text: ['ガソリンスタンドの売店。', '強盗が来たら、俺が一番に駆けつける。', '……来ないけどな。'] },
+        { x: 32, y: 14, text: ['バーだ。昼は閉まっている。', '夜になれば ケンカの1つくらい……起きたことがない。'] },
+        { x: 48, y: 14, w: 2, text: ['スーパーマーケット。', '今週の事件は、特売の取り合いが 1件だけだ。'] },
+        { x: 54, y: 14, w: 2, text: ['スーパーの 出入り口。', '万引き犯は……いないか。'] },
+        { x: 26, y: 11, w: 4, h: 2, text: ['路地裏の コンテナ。', '死体でも……いや、不謹慎だな。中は 空っぽだ。'] },
+        { x: 27, y: 14, w: 2, h: 2, text: ['ゴミ箱の裏を のぞいた。', '……アライグマの 足あとだけだ。'] },
+        { x: 36, y: 12, w: 2, text: ['バーの裏の ゴミ箱。', '怪しい物は ない。残念だ。'] },
+        { x: 37, y: 15, w: 2, text: ['公衆電話。', '怪しい電話は、まだ かかってきたことがない。'] },
+        { x: 56, y: 16, w: 5, h: 2, text: ['俺の相棒の パトカーだ。', 'サイレンを鳴らす 出番がほしい。'] },
+      ],
+      traffic: [
+        { rows: [20, 21], dir: -1, cars: [{ img: 'car_tan', x: 30, face: 1 }, { img: 'car_police_run', x: 66, face: 1 }] },
+        { rows: [23, 24], dir: 1, cars: [{ img: 'car_blue', x: 5, face: -1 }, { img: 'car_yellow', x: 44, face: 1 }] },
+      ],
+      npcs: [],
+    },
+
+    // ---------- 警察署の中 ----------
+    // 奥: 左=署長室／中央=鑑識室／右=留置場　手前: 事務室と 受付
+    police: {
+      bgm: 'inside',
+      tiles: [
+        'xwwwwwwxwwwwwxwwwwwwx',
+        'xWWWWWWxWWWWWxWWWWWWx',
+        'xffffffxtttttxttttttx',
+        'xffffffxtttttxttttttx',
+        'xffffffxtttttxttttttx',
+        'xffffffxtttttxttttttx',
+        'xwwffwwxwffwwxwwffwwx',
+        'xWWffWWxWffWWxWWffWWx',
+        'xfffffffffffffffffffx',
+        'xfffffffffffffffffffx',
+        'xfffffffffffffffffffx',
+        'xfffffffffffffffffffx',
+        'xfffffffffffffffffffx',
+        'xfffffffffffffffffffx',
+        'xxxxxxxxxxmxxxxxxxxxx',
+      ],
+      objects: [
+        // 署長室
+        ['bookshelf', 1, 0], ['pd_desk', 3, 2], ['plant', 6, 1],
+        // 鑑識室
+        ['pd_lab', 8, 1], ['pd_shelf', 10, 0], ['pd_server', 12, 0],
+        // 留置場（鉄格子で 仕切る）
+        ['pd_bed', 14, 1], ['pd_toilet', 19, 2],
+        ['pd_bars', 14, 3], ['pd_bars', 15, 3], ['pd_bars_door', 16, 3], ['pd_bars', 17, 3], ['pd_bars', 18, 3], ['pd_bars', 19, 3],
+        // 手前の 壁ぎわ
+        ['pd_locker', 1, 7], ['pd_locker', 2, 7], ['pd_cork', 5, 6], ['pd_map', 11, 6], ['pd_files', 14, 7], ['pd_coffee', 18, 7],
+        // 事務の机（左が ラリー、右が マギー）
+        ['pd_desk', 2, 9], ['pd_chair', 2, 10], ['pd_desk', 5, 9], ['pd_chair', 5, 10],
+        // 受付
+        ['pd_counter', 12, 10], ['pd_seat', 14, 12], ['pd_seat', 15, 12], ['plant', 1, 12], ['plant', 19, 12],
+      ],
+      warps: [{ x: 10, y: 14, to: 'town', tx: 64, ty: 15, dir: 'down' }],
+      looks: [
+        { x: 2, y: 10, w: 2, text: ['俺の机だ。', '書きかけの 報告書が 1枚。「特に異常なし」。'] },
+        { x: 5, y: 6, w: 2, h: 2, text: ['掲示板。', '指名手配は 1枚もない。「迷い猫」の貼り紙が 3枚。'] },
+        { x: 11, y: 7, w: 2, text: ['町の地図だ。', '事件の印を つける日は 来るんだろうか。'] },
+        { x: 1, y: 8, w: 2, text: ['ロッカーだ。', '出番を待つ 防弾ベストが 眠っている。'] },
+        { x: 18, y: 8, w: 2, text: ['コーヒーと ドーナツの箱。', '1個 減っている。……事件か？'] },
+        { x: 8, y: 2, w: 2, text: ['鑑識の机。', 'ピカピカの 道具が 並んでいる。'] },
+      ],
+      npcs: [
+        {
+          img: 'chief', x: 2, y: 4, dir: 'down', name: 'ハンク署長',
+          route: [{ x: 2, y: 4, wait: 6000, face: 'down' }, { x: 4, y: 5, wait: 3000, face: 'right' }, { x: 3, y: 9, wait: 3000, face: 'down' }, { x: 3, y: 5, wait: 0 }],
+          talk: [
+            ['おお、ラリー。そんな顔をするな。', '事件がないのは、いい町の 証拠だぞ。'],
+            ['わしは あと2年で 定年なんだ。', 'それまでは 何も 起きんでくれ。'],
+            ['週末は 釣りだ。', 'えさ屋に いいミミズが 入ったそうでな。'],
+          ],
+        },
+        {
+          img: 'dorothy', x: 14, y: 10, dir: 'down', name: 'ドロシー（受付）', reach: 2,
+          talk: [
+            ['おはよう、ラリー。通報なら 来てるわよ。', '……猫が 屋根から 下りられないって。今週 3回目。'],
+            ['町の噂は、ぜんぶ この電話に 集まるの。', 'テオくんが 漫画を 返せずにいる話とかね。'],
+            ['大きな事件？ そうねえ……。', '署長のドーナツが 1個 消えたくらいかしら。'],
+          ],
+        },
+        {
+          img: 'maggie', x: 6, y: 11, dir: 'up', name: 'マギー巡査',
+          route: [{ x: 6, y: 11, wait: 6000, face: 'up' }, { x: 9, y: 11, wait: 500 }, { x: 9, y: 8, wait: 3000, face: 'up' }, { x: 9, y: 11, wait: 0 }],
+          talk: [
+            ['ラリー、先週の報告書、まだ出てないよ。', '「特に異常なし」の 1行でいいから。'],
+            ['事件が起きてほしいなんて、人前で言わないでよ。', '起きたら、困る人が 出るってことなんだから。'],
+            ['……まあ、何かあったら 呼んで。', 'あんたの勘は、たまに 当たるし。'],
+          ],
+        },
+        {
+          img: 'walt', x: 9, y: 3, dir: 'down', name: 'ウォルト（鑑識）',
+          route: [{ x: 9, y: 3, wait: 5000, face: 'up' }, { x: 11, y: 3, wait: 4000, face: 'up' }, { x: 10, y: 4, wait: 2000, face: 'down' }],
+          talk: [
+            ['やあ。今、指紋を 採ってるところだ。', '……僕の マグカップからね。'],
+            ['鑑識の道具は いつもピカピカだよ。', '使う機会が ないから。'],
+            ['本物の証拠品を 見つけたら、一番に 持ってきて。', '頼むよ、本当に。'],
+          ],
+        },
+        {
+          img: 'buddy', x: 17, y: 3, dir: 'down', name: 'バディ（留置場の常連）', reach: 2,
+          talk: [
+            ['よう、ラリー。ここのベッドは 寝心地がいい。', '鍵は 開いてるって？ 知ってるよ。'],
+            ['ゆうべ、バーの裏で 妙な物音を 聞いたんだ。', '……まあ、アライグマかもしれんがね。'],
+            ['わしは 夜の町を よく見てるぞ。', '覚えてるかどうかは 別だがな。'],
+          ],
+        },
+      ],
     },
 
     // ---------- 郊外の通り（東西の一本道。西が 主人公の家の区画、東は ポイントで開く） ----------
@@ -278,9 +524,6 @@ window.SCENARIO = {
         ['fence_picket_white', 28, 7],
         ['fence_picket_white', 29, 7],
         ['fence_picket_white', 30, 7],
-        ['fence_picket_white', 0, 16],
-        ['fence_picket_white', 1, 16],
-        ['fence_picket_white', 2, 16],
         ['fence_picket_white', 28, 15],
         ['fence_picket_white', 29, 15],
         ['fence_picket_white', 30, 15],
@@ -332,7 +575,6 @@ window.SCENARIO = {
         ['house_138', 53, 5],
         ['tree', 10, 7],
         ['tree_slim', 21, 8],
-        ['bush', 0, 16],
         ['flower_yellow', 10, 15],
         ['flower_white_small', 11, 16],
         ['bush_berry', 21, 16],
@@ -342,10 +584,8 @@ window.SCENARIO = {
         ['mushroom', 8, 6],
         ['lamp', 10, 14],
         ['lamp', 20, 14],
-        ['hydrant', 1, 18],
-        ['car_blue', 17, 19],
-        ['car_yellow', 3, 22],
-        ['car_tan', 24, 23],
+        ['hydrant', 7, 18],
+        ['sign_main', 0, 16],
         ['car_top', 7, 14],
         ['flower_purple', 30, 27],
         ['tuft_pair', 5, 27],
@@ -368,8 +608,6 @@ window.SCENARIO = {
         ['lamp', 46, 14],
         ['lamp', 60, 14],
         ['hydrant', 52, 18],
-        ['car_tan', 35, 20],
-        ['car_blue', 55, 22],
         ['flower_white', 39, 27],
         ['tuft', 58, 27],
         ['mailbox_side_green', 40, 16],
@@ -380,21 +618,75 @@ window.SCENARIO = {
         ['recycle_bin', 63, 15],
       ],
       // 主人公の家の ドアのマスだけが 出入り口
-      warps: [{ x: 16, y: 13, to: 'floor1', tx: 10, ty: 13, dir: 'up' }],
+      warps: [
+        { x: 16, y: 13, to: 'floor1', tx: 10, ty: 13, dir: 'up' },
+        // 西の端の 歩道から メインストリートへ
+        { x: 0, y: 18, to: 'town', tx: 70, ty: 18, dir: 'left' },
+        { x: 0, y: 19, to: 'town', tx: 70, ty: 19, dir: 'left' },
+      ],
       looks: [
+        { x: 1, y: 17, text: ['「← MAIN ST」', 'この先が メインストリート。俺の勤める 警察署もある。'] },
         { x: 5, y: 13, text: ['鍵がかかっている。'] },
         { x: 26, y: 13, text: ['鍵がかかっている。'] },
         { x: 38, y: 13, text: ['鍵がかかっている。'] },
         { x: 49, y: 13, text: ['鍵がかかっている。'] },
         { x: 59, y: 13, text: ['鍵がかかっている。'] },
-        { x: 18, y: 17, text: ['郵便受けだ。何も入っていない。'] },
+        { x: 18, y: 17, text: ['俺の郵便受けだ。', '広告だけか。脅迫状の1通くらい 来てもいいのに。'] },
       ],
+      // 道路を走る車（アメリカなので 右側通行。上の車線は 左へ、下の車線は 右へ）
+      // x は 始める場所のマス。face は 絵の車が 向いている向き（-1=左 1=右）。進む向きと違えば 左右を反転して描く
+      // ドライブウェイの車（objects の car_top）は 駐車したまま
+      traffic: [
+        { rows: [20, 21], dir: -1, cars: [{ img: 'car_blue', x: 17, face: -1 }, { img: 'car_tan', x: 47, face: 1 }] },
+        { rows: [23, 24], dir: 1, cars: [{ img: 'car_yellow', x: 3, face: 1 }, { img: 'car_tan', x: 26, face: 1 }, { img: 'car_blue', x: 52, face: -1 }] },
+      ],
+      // 人は route の場所を 順に回る（wait は そこにいる時間のミリ秒、face は 着いたときの向き）
       npcs: [
         {
-          img: 'npc_b', x: 29, y: 19, dir: 'down', name: '住人B',
-          talk: ['東の道は 今は通れないんだ。', 'タスクをクリアして ポイントをためてきなよ。'],
-          // 関門が開いたあとは こちらのセリフになる
-          after: [{ gate: 'east', talk: ['道が開いたね。おめでとう。'] }],
+          img: 'martha', x: 24, y: 15, dir: 'up', name: 'マーサ',
+          // 前庭の 植え込みを 見て回る
+          route: [
+            { x: 24, y: 15, wait: 4500, face: 'up' },
+            { x: 28, y: 15, wait: 4500, face: 'up' },
+            { x: 27, y: 17, wait: 2500, face: 'down' },
+            { x: 27, y: 15, wait: 0 },
+          ],
+          talk: [
+            ['あら、ラリー。今日も パトロール？', '事件を探してる 顔を しているわね。'],
+            ['毎日ちょっとずつ 見てあげるのが コツなのよ。', 'そうすれば 大ごとには ならないの。植え込みも、町もね。'],
+            ['ちゃんと ごはんは 食べてる？', '……ごめんなさいね。つい 気になってしまって。'],
+          ],
+          after: [{ gate: 'east', talk: [
+            ['東の道、通れるようになったのね。', 'テオ、ずっと 待っていたから よかったわ。'],
+            ['毎日ちょっとずつ 見てあげるのが コツなのよ。', 'まとめて やろうとすると、続かないの。'],
+          ] }],
+        },
+        {
+          img: 'teo', x: 29, y: 18, dir: 'right', name: 'テオ',
+          // 道が開くのを待って、歩道を 行ったり来たり
+          route: [
+            { x: 29, y: 18, wait: 4000, face: 'right' },
+            { x: 25, y: 18, wait: 1800, face: 'down' },
+          ],
+          talk: [
+            ['うわ、ラリー！ ……何もしてないよ。', '東の黄色い家の友だちに、借りた漫画を 返したいんだ。', 'でも リサイクル箱が 道をふさいでて……。'],
+            ['これって 事件じゃない？ 警察の出番だよ。', 'あの箱、どうにかできないか 調べてみてよ。'],
+            ['返すの、もう2週間も 遅れてるんだ。', '早いほうが いいのは わかってるんだけどさ。'],
+          ],
+          // 道が開いたら、自分で 黄色の家へ 向かう
+          after: [{
+            gate: 'east',
+            route: [
+              { x: 38, y: 18, wait: 0 },
+              { x: 38, y: 15, wait: 5000, face: 'up' },
+              { x: 38, y: 17, wait: 2500, face: 'down' },
+            ],
+            routeLoop: 1,
+            talk: [
+              ['道が開いた！ ありがとう！', 'これ、返してくるよ。'],
+              ['いざ ドアの前まで来ると、ちょっと 緊張するな。', '遅くなって ごめんって、ちゃんと 言わなきゃ。'],
+            ],
+          }],
         },
       ],
       // ポイントの関門：開けるまで通れない。cost が 必要なポイント
