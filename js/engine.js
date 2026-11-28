@@ -268,13 +268,18 @@
     if (f) ctx.drawImage(sheet, f[0], f[1], f[2], f[3], x, y, f[2], f[3]);
     return !!f;
   }
-  function drawChara(name, x, y, dir, pose) {
+  // walkFrame: 0=立ち 1=片足 2=立ち 3=もう片方の足
+  function drawChara(name, x, y, dir, walkFrame) {
+    // art/差し替え/<名前>.png を置いたときは その絵（横3コマ×縦4方向、1コマ 16×32）
     const f = frame(name);
-    if (f) ctx.drawImage(sheet, f[0] + pose * T, f[1] + ROW[dir] * 32, T, 32, x, y - T, T, 32);
-    else {
-      ctx.fillStyle = name === 'hero' ? '#3a5fc0' : '#c05a3a';
-      ctx.fillRect(x + 3, y, 10, 15);
+    if (f) {
+      const col = walkFrame === 1 ? 1 : walkFrame === 3 ? 2 : 0;
+      ctx.drawImage(sheet, f[0] + col * T, f[1] + ROW[dir] * 32, T, 32, x, y - T, T, 32);
+      return;
     }
+    // ふつうは 六層クエストと同じ ドット絵（16×24）。足元を マスの下に そろえる
+    const sp = Chara.sprite(SC.looks[name] || SC.looks.hero, dir, walkFrame);
+    ctx.drawImage(sp, x, y + T - sp.height);
   }
   function camera(pos, view, size) {
     return size <= view ? Math.round((size - view) / 2) : Math.round(Math.max(0, Math.min(size - view, pos + T / 2 - view / 2)));
@@ -334,7 +339,7 @@
     (m.npcs || []).forEach((n) => {
       list.push([(n.y + 1) * T, () => drawChara(n.img, n.x * T - cx, n.y * T - cy, n.facing || n.dir || 'down', 0)]);
     });
-    const pose = walk && p < 0.75 ? 1 + (step % 2) : 0;
+    const pose = walk && p < 0.75 ? (step % 2 ? 1 : 3) : 0;
     list.push([hy + T + 0.1, () => drawChara('hero', Math.round(hx) - cx, Math.round(hy) - cy, save.dir, pose)]);
     list.sort((a, b) => a[0] - b[0]).forEach((e) => e[1]());
   }

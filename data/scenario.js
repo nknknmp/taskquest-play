@@ -24,6 +24,14 @@ window.SCENARIO = {
     'x': { img: 'partition', solid: true },
   },
 
+  // 人の見た目。style は 'short' 'long' 'bald' 'bun' 'spiky'。色は 好きに変えられる
+  // extra: 'glasses' 'hat' 'bandana' 'bow' 'beard' 'apron' 'belt'（extraColor で色）
+  looks: {
+    hero: { skin: '#fdeee6', hair: '#1c1a22', style: 'short', outfit: '#8fb8de', pants: '#4a5a8a' },
+    npc_a: { skin: '#fbe3cf', hair: '#5a4060', style: 'long', outfit: '#b8a0c8', pants: '#a08a70' },
+    npc_b: { skin: '#f3cfae', hair: '#6b4a2f', style: 'spiky', outfit: '#9ccf8f', pants: '#6a7a4a' },
+  },
+
   maps: {
     // ---------- 主人公の家 1階（左上=台所、まん中=洗面所、右上=階段、下=居間と玄関） ----------
     floor1: {
