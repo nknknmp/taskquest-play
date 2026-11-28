@@ -77,6 +77,7 @@ window.SCENARIO = {
         '..............................................',
       ],
       objects: [
+        ['lemonade', 37, 12],
         ['house_orange', 4, 2],
         ['house_blue', 15, 2],
         ['house_garage', 25, 1],
