@@ -31,8 +31,19 @@
   function top() {
     const p = panel('メニュー');
     p.appendChild(button('📝 タスク', 'btn wide', () => { message = ''; tasks(); }));
+    p.appendChild(button('📁 事件簿', 'btn wide', caseBook));
     p.appendChild(button(Sound.muted ? '🔇 音：オフ' : '🔊 音：オン', 'btn wide', () => { Sound.setMuted(!Sound.muted); top(); }));
     p.appendChild(button('クレジット', 'btn wide', credits));
+  }
+
+  // 事件簿: いまの事件（どこへ行くか）と、解決した事件
+  function caseBook() {
+    const p = panel('事件簿', top);
+    const all = window.SCENARIO.cases || [];
+    const done = all.filter((c) => Game.save.opened[c.id]);
+    const now = all.find((c) => !Game.save.opened[c.id]);
+    p.appendChild(el('p', '', now ? '【いまの事件】' + now.title + '\n行き先: ' + now.place + '\n（目印は「！」か 怒りの印）' : '事件は 全部かたづいた。\n平和な町だ。……残念ながら。'));
+    p.appendChild(el('p', '', '解決 ' + done.length + ' / ' + all.length + (done.length ? '\n' + done.map((c) => '✓ ' + c.title).join('\n') : '')));
   }
 
   function credits() {

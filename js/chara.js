@@ -80,6 +80,48 @@
     }
     if (look.extra === 'bandana') for (let x = 1; x < 15; x++) { if (isHair(L[6][x])) L[6][x] = 'x'; if (isHair(L[7][x]) && (x === 1 || x === 14)) L[7][x] = 'X'; }
     if (look.extra === 'bandana' && dd !== 'up') { set(dd === 'down' ? 15 : 0, 6, 'x'); set(dd === 'down' ? 15 : 0, 7, 'X'); }
+    // 野球帽（アメリカの おじさんの キャップ）。extraColor で色
+    if (look.extra === 'cap') {
+      const row = (y, a, b, ch) => { for (let x = a; x <= b; x++) set(x, y, ch); set(a - 1, y, 'o'); set(b + 1, y, 'o'); };
+      for (let x = 0; x < 16; x++) for (let y = 0; y < 3; y++) if (isHair(L[y][x]) || L[y][x] === 'o') set(x, y, '.');
+      if (dd === 'down') {
+        // 丸い 山の 下に、線で くぎって 横に はり出した つば
+        row(1, 6, 9, 'x');
+        row(2, 4, 11, 'x');
+        row(3, 3, 12, 'x');
+        row(4, 3, 12, 'x');
+        row(5, 3, 12, 'x');
+        for (let x = 4; x <= 6; x++) set(x, 2, 'x');
+        [[7, 3], [8, 3], [7, 4], [8, 4]].forEach(([x, y]) => set(x, y, 'W')); // 前の しるし
+        for (let x = 2; x <= 13; x++) set(x, 6, 'o');
+        row(7, 1, 14, 'X');
+        set(0, 7, 'o'); set(15, 7, 'o');
+        for (let x = 1; x <= 14; x++) set(x, 8, 'o');
+      } else if (dd === 'right') {
+        row(1, 5, 8, 'x');
+        row(2, 3, 10, 'x');
+        row(3, 2, 11, 'x');
+        row(4, 1, 11, 'x');
+        row(5, 1, 11, 'x');
+        row(6, 1, 11, 'x');
+        for (let x = 1; x <= 6; x++) set(x, 7, 'X');
+        // つばが 前に 出て見えるように、帽子の 前の 髪は けずる
+        for (let y = 1; y <= 5; y++) for (let x = 13; x < 16; x++) set(x, y, '.');
+        for (let x = 12; x <= 15; x++) set(x, 5, '.');
+        set(12, 3, 'o'); set(12, 4, 'o'); set(12, 5, 'o');
+        for (let x = 7; x <= 15; x++) { set(x, 6, x > 11 ? 'o' : 'x'); set(x, 7, 'X'); set(x, 8, 'o'); }
+      } else {
+        row(1, 6, 9, 'x');
+        row(2, 4, 11, 'x');
+        row(3, 3, 12, 'x');
+        row(4, 2, 13, 'x');
+        row(5, 2, 13, 'x');
+        row(6, 2, 13, 'x');
+        row(7, 2, 13, 'x');
+        for (let x = 6; x <= 9; x++) set(x, 7, 'h');                         // 後ろの すきま
+        for (let x = 5; x <= 10; x++) set(x, 6, 'X');
+      }
+    }
     if (look.extra === 'hat') {
       for (let y = 1; y <= 6; y++) for (let x = 3; x <= 12; x++) set(x, y, y === 1 || x === 3 || x === 12 ? 'o' : y === 5 ? 'X' : 'x');
       for (let x = 0; x < 16; x++) { set(x, 6, x === 0 || x === 15 ? 'o' : 'x'); set(x, 7, 'o'); }
@@ -92,6 +134,40 @@
     }
     if (look.extra === 'apron' && dd !== 'up') for (let y = 16; y <= 18; y++) for (let x = 6; x <= 9; x++) if (L[y][x] === 'c' || L[y][x] === 'C') set(x, y, 'W');
     if (look.extra === 'belt') for (let x = 5; x <= 10; x++) if (L[18][x] === 'C') set(x, 18, 'o');
+    // 警察の制帽（紺。上が平らに 横へ 張り出し、黒い帯と つば、正面に 金の記章）。ほかの小物と 重ねられる
+    if (look.policeCap) {
+      const row = (y, a, b, ch) => { for (let x = a; x <= b; x++) set(x, y, ch); set(a - 1, y, 'o'); set(b + 1, y, 'o'); };
+      for (let y = 0; y < 3; y++) for (let x = 0; x < 16; x++) set(x, y, '.');
+      if (dd === 'right') {
+        for (let y = 1; y <= 5; y++) for (let x = 12; x < 16; x++) set(x, y, '.');
+        row(1, 3, 10, 'n');
+        row(2, 2, 13, 'n');
+        row(3, 2, 12, 'N');
+        row(4, 2, 11, 'n');
+        row(5, 2, 11, 'v');
+        set(10, 3, 'y'); set(11, 3, 'y'); set(10, 4, 'y');
+        for (let x = 1; x <= 11; x++) set(x, 6, 'v');
+        for (let x = 12; x <= 14; x++) { set(x, 6, 'v'); set(x, 5, 'o'); }
+        set(15, 6, 'o'); set(0, 6, 'o');
+        for (let x = 11; x <= 14; x++) set(x, 7, 'o');
+      } else {
+        row(0, 5, 10, 'n');
+        row(1, 2, 13, 'n');
+        row(2, 1, 14, 'n');
+        row(3, 2, 13, 'N');
+        row(4, 3, 12, 'n');
+        row(5, 3, 12, 'v');
+        for (let x = 5; x <= 7; x++) set(x, 1, 'N');
+        if (dd === 'down') {
+          [[7, 2], [8, 2], [6, 3], [7, 3], [8, 3], [9, 3], [7, 4], [8, 4]].forEach(([x, y]) => set(x, y, 'y')); // 記章
+          row(6, 3, 12, 'v');
+          for (let x = 5; x <= 10; x++) set(x, 6, 'V');                      // つばの 光
+          for (let x = 3; x <= 12; x++) set(x, 7, 'o');
+        } else {
+          row(6, 2, 13, 'h');
+        }
+      }
+    }
     // 無痛札：おでこ（後ろ向きは 首）に 白い 札。下の 1段は 影
     if (look.fuda) {
       // 3×4：白い 紙の まん中に 赤い 字（縦線）、下の 段は 影。後ろ向きは 首の 後ろ
@@ -103,6 +179,7 @@
     const P = {
       o: LINE, e: LINE, s: C.skin, S: C.skinS, w: '#ffffff', h: C.hair, H: C.hairS, l: C.hairL, b: C.blush,
       c: C.outfit, C: C.outfitS, p: C.pants, P: tone(C.pants, 0.8), f: C.shoe, d: 'rgba(40,30,60,0.27)',
+      n: '#2f4478', N: '#25365f', v: '#1c1a26', V: '#5a5c76', y: '#f2c64a',
       x: ec, X: tone(ec, 0.75), W: '#fffaf0', r: '#b0504a', F: '#3a3040', g: '#e4f2ff', B: look.beardColor || '#eeeef4',
     };
     let g = L.map((r) => r.map((ch) => (ch === '.' ? null : P[ch] || null)));

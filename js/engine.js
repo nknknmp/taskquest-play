@@ -58,7 +58,21 @@
     return row && x >= 0 && x < row.length ? SC.legend[row[x]] : null;
   };
   const warpAt = (x, y) => (map().warps || []).find((w) => w.x === x && w.y === y);
-  const npcAt = (x, y) => (map().npcs || []).find((n) => n.x === x && n.y === y);
+  // ---------- 事件（順番に 1件ずつ。中身は scenario.js の cases と events） ----------
+  const currentCase = () => (SC.cases || []).find((c) => !save.opened[c.id]) || null;
+  // only: '事件名' の人は その事件のときだけ いる（stay: true なら 解決後も 残る）
+  const present = (n) => {
+    if (!n.only) return true;
+    const cur = currentCase();
+    return (cur && cur.id === n.only) || (!!n.stay && !!save.opened[n.only]);
+  };
+  const people = (m) => (m.npcs || []).filter(present);
+  // この人に話しかけると 始まる事件（いまの事件の 相手でなければ null）
+  const eventOf = (n) => {
+    const cur = currentCase();
+    return cur && (n.only === cur.id || (n.cases || []).includes(cur.id)) && SC.events[cur.id] ? cur.id : null;
+  };
+  const npcAt = (x, y) => people(map()).find((n) => n.x === x && n.y === y);
   const inRect = (x, y, rx, ry, w, h) => x >= rx && x < rx + w && y >= ry && y < ry + h;
   const gateAt = (x, y) => (map().gates || []).find((g) => !save.opened[g.id] && inRect(x, y, g.x, g.y, g.w || 1, g.h || 1));
   function objectBlocks(x, y) {
@@ -87,7 +101,7 @@
     const tile = tileAt(x, y);
     if (!tile || tile.solid || gateAt(x, y) || warpAt(x, y) || objectBlocks(x, y)) return false;
     if (heroCells().some(([hx, hy]) => hx === x && hy === y)) return false;
-    return !(map().npcs || []).some((n) => n !== self && n.x === x && n.y === y);
+    return !people(map()).some((n) => n !== self && n.x === x && n.y === y);
   }
   let lastTick = 0;
   let livingMap = null;
@@ -103,7 +117,7 @@
       }
       Life.updateCars(m, dt, heroCells(), carFrame);
     } else if (!m.traffic) livingMap = null;
-    (m.npcs || []).forEach((n) => Life.updateNpc(n, now, save.opened, !!talking, npcCanStep));
+    people(m).forEach((n) => Life.updateNpc(n, now, save.opened, !!talking, npcCanStep));
   }
 
   // ---------- 会話 ----------
@@ -188,21 +202,74 @@
   // click ではなく pointerdown。click だと A を押した同じタップが 出たばかりの枠に当たって 1つ目が飛ぶ
   dialog.addEventListener('pointerdown', (e) => { e.preventDefault(); next(); });
 
-  // ---------- ポイントの関門 ----------
+  // ---------- タスクロック ----------
+  // 必要な pt。決まっていなければ 1〜3 の どれかを選んで 覚えておく（開けるまで 同じ）
+  function costOf(g) {
+    if (g.cost) return g.cost;
+    save.costs = save.costs || {};
+    if (!save.costs[g.id]) {
+      save.costs[g.id] = 1 + Math.floor(Math.random() * 3);
+      store();
+    }
+    return save.costs[g.id];
+  }
+  // ロックされている所の バー（黄色と黒の しま）。横長なら 横向き、そうでなければ 縦向き
+  function drawLocks(m, cx, cy) {
+    const groups = {};
+    (m.gates || []).filter((g) => !save.opened[g.id]).forEach((g) => {
+      const r = groups[g.id] || (groups[g.id] = { x0: g.x, y0: g.y, x1: g.x + (g.w || 1), y1: g.y + (g.h || 1), sign: null, gate: g });
+      Object.assign(r, { x0: Math.min(r.x0, g.x), y0: Math.min(r.y0, g.y), x1: Math.max(r.x1, g.x + (g.w || 1)), y1: Math.max(r.y1, g.y + (g.h || 1)) });
+      if (g.mark !== false) r.sign = g;
+    });
+    const u = T / 16;
+    Object.values(groups).forEach((r) => {
+      const flat = r.x1 - r.x0 >= r.y1 - r.y0;
+      const thick = 5 * u;
+      const bx = flat ? r.x0 * T - cx : Math.round(((r.x0 + r.x1) / 2) * T - thick / 2) - cx;
+      const by = flat ? Math.round(((r.y0 + r.y1) / 2) * T - thick / 2) - cy : r.y0 * T - cy;
+      const len = (flat ? r.x1 - r.x0 : r.y1 - r.y0) * T;
+      const rect = (a, b, l, t, color) => { // a: バーに沿った位置、b: 太さ方向
+        ctx.fillStyle = color;
+        if (flat) ctx.fillRect(bx + a, by + b, l, t);
+        else ctx.fillRect(bx + b, by + a, t, l);
+      };
+      rect(0, -u, len, thick + 2 * u, '#3a3446');
+      for (let a = 0; a < len; a += 8 * u) rect(a, 0, Math.min(4 * u, len - a), thick, '#ffd23c');
+      for (let a = 0; a <= len; a += 3 * T) rect(Math.min(a, len - 3 * u), -3 * u, 3 * u, thick + 6 * u, '#3a3446'); // 支柱
+      // 鍵の札と 必要な pt
+      const s = r.sign || r.gate;
+      const mx = ((s.x + (s.w || 1) / 2) * T) - cx;
+      const my = ((s.y + (s.h || 1) / 2) * T) - cy;
+      const label = '🔒 ' + costOf(r.gate) + 'pt';
+      ctx.font = 'bold ' + (T === 32 ? 14 : 8) + 'px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const w = Math.ceil(ctx.measureText(label).width) + 8 * u;
+      const h = 12 * u;
+      ctx.fillStyle = '#3a3446';
+      ctx.fillRect(Math.round(mx - w / 2), Math.round(my - h / 2), w, h);
+      ctx.fillStyle = '#fffaf2';
+      ctx.fillRect(Math.round(mx - w / 2) + u, Math.round(my - h / 2) + u, w - 2 * u, h - 2 * u);
+      ctx.fillStyle = '#3a3446';
+      ctx.fillText(label, Math.round(mx), Math.round(my) + 1);
+      ctx.textBaseline = 'alphabetic';
+    });
+  }
   function tryGate(g) {
     Points.refresh();
     showPoints();
     say('', g.ask || [], () => {
       const have = available();
-      if (have < g.cost) {
+      const cost = costOf(g);
+      if (have < cost) {
         Sound.sfx('no');
-        say('', 'ここを進むには ' + g.cost + ' pt 必要です。（今は ' + have + ' pt）\nTaskLog のタスクをクリアしよう。');
+        say('', 'ここを進むには ' + cost + ' pt 必要です。（今は ' + have + ' pt）\nTaskLog のタスクをクリアしよう。');
         return;
       }
       choosing = true;
-      render('', g.cost + ' pt 使って 先へ進みますか？（今は ' + have + ' pt）', [
+      render('', cost + ' pt 使って 先へ進みますか？（今は ' + have + ' pt）', [
         ['使う', () => {
-          save.spent += g.cost;
+          save.spent += cost;
           save.opened[g.id] = true;
           store();
           showPoints();
@@ -217,6 +284,53 @@
     if (!(g.ask && g.ask.length)) { finishTyping(); shownAt = 0; next(); }
   }
 
+  // ---------- 町の できごと（くだらないケンカなど。中身は scenario.js の events） ----------
+  // lines: [[話す人, せりふ], …] → 選ぶ → えらんだ分と end を話して おしまい（save.opened[名前] に残る）
+  function play(lines, done) {
+    let i = 0;
+    const step = () => {
+      if (i >= lines.length) return done && done();
+      const [name, text] = lines[i];
+      i += 1;
+      say(name, [text], step);
+    };
+    step();
+  }
+  function runEvent(id) {
+    const ev = SC.events[id];
+    const solved = () => {
+      save.opened[id] = true;
+      store();
+      Sound.sfx('point');
+      const next = currentCase();
+      say('ドロシー（無線）', next ? next.radio : 'ラリー、今日の通報は これで全部よ。……平和な町でしょ。');
+    };
+    if (!ev.choices) return play(ev.lines.concat(ev.end || []), solved);
+    play(ev.lines, () => {
+      choosing = true;
+      render('', ev.ask, ev.choices.map((c) => [c.label, () => {
+        close();
+        play(c.lines.concat(ev.end || []), solved);
+      }]));
+      talking = { lines: [], i: 0 };
+    });
+  }
+
+  // 警察署の ロッカー：制帽を かぶる／ぬぐ
+  function hatLocker() {
+    choosing = true;
+    render('', save.hat ? '俺のロッカーだ。制帽を しまう？' : '俺のロッカーだ。制帽が 入っている。', [
+      [save.hat ? '帽子をぬぐ' : '帽子をかぶる', () => {
+        save.hat = !save.hat;
+        store();
+        close();
+        say('', save.hat ? '制帽を かぶった。……うん、事件が起きそうな気がする。' : '制帽を ロッカーに しまった。');
+      }],
+      ['やめる', close],
+    ]);
+    talking = { lines: [], i: 0 };
+  }
+
   // ---------- 主人公 ----------
   let walk = null; // { fx, fy, start }
   let step = 0;
@@ -228,9 +342,17 @@
     const [dx, dy] = DIRS[save.dir];
     const x = save.x + dx;
     const y = save.y + dy;
-    // reach: 2 の人は、受付や 鉄格子ごしに 1マス先でも 話せる
-    const far = npcAt(x + dx, y + dy);
-    const n = npcAt(x, y) || (far && far.reach === 2 ? far : null);
+    // reach: 2 や 3 の人は、受付や カウンター、鉄格子ごしに 離れていても 話せる
+    let n = npcAt(x, y);
+    for (let k = 1; !n && k < 3; k++) {
+      const far = npcAt(x + dx * k, y + dy * k);
+      if (far && far.reach > k) n = far;
+    }
+    const ev = n && eventOf(n);
+    if (ev) {
+      if (n.mark !== 'anger' && !n.critter) n.facing = BACK[save.dir];
+      return runEvent(ev);
+    }
     if (n) {
       n.facing = BACK[save.dir];
       Life.setUp(n, save.opened);
@@ -240,7 +362,10 @@
     const g = gateAt(x, y);
     if (g) return tryGate(g);
     const look = (map().looks || []).find((l) => inRect(x, y, l.x, l.y, l.w || 1, l.h || 1));
-    if (look) say('', look.text);
+    if (look) {
+      if (look.action === 'hat') return hatLocker();
+      say('', look.text);
+    }
   }
 
   let bumped = null;
@@ -367,8 +492,41 @@
       return;
     }
     // ふつうは 六層クエストと同じ ドット絵（16×24）。足元を マスの下に そろえる
-    const sp = Chara.sprite(SC.looks[name] || SC.looks.hero, dir, walkFrame);
+    let look = SC.looks[name] || SC.looks.hero;
+    if (name === 'hero' && save.hat) look = Object.assign({}, look, { policeCap: true }); // 制帽を かぶっている
+    const sp = Chara.sprite(look, dir, walkFrame);
     ctx.drawImage(sp, x, y + T - sp.height * k, sp.width * k, sp.height * k);
+  }
+  // 事件の目印（黄色い札に「！」）
+  function drawNotice(cx_, y) {
+    const u = T / 16;
+    const box = (a, b, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(cx_ + a * u), Math.round(y + b * u), w * u, h * u); };
+    box(-4, -1, 8, 10, '#3a3446');
+    box(-3, 0, 6, 8, '#ffd23c');
+    box(-1, 1, 2, 4, '#3a3446');
+    box(-1, 6, 2, 1, '#3a3446');
+  }
+  // 小さな動物（16×16 の ドット。1文字 = 1ドット）
+  const CRITTERS = {
+    dog: ['................', '................', '................', '................', '................', '..oo......oo....', '.obbo....obbo...', '.obboooooobbo...', '..obbbbbbbbo....', '..obebbbbebo..o.', '..obbbnnbbbo.obo', '...obbwwbbo..obo', '..obbbwwbbboobo.', '..obbbbbbbbbbbo.', '..obo.obo.obbo..', '..oo..oo..oo.o..'],
+    rabbit: ['................', '................', '....oo..oo......', '...owwoowwo.....', '...owpoowpo.....', '...owpoowpo.....', '...owwoowwo.....', '..owwwwwwwwo....', '..owewwwwewo....', '..owwwppwwwo....', '...owwwwwwo.....', '..owwwwwwwwo....', '..owwwwwwwwwo...', '..owwwwwwwwwwo..', '..owoowwwoowo...', '...o..ooo..o....'],
+  };
+  function drawCritter(kind, x, y) {
+    const u = T / 16;
+    const pal = { o: '#4a3844', b: '#c8935c', e: '#2a2230', n: '#3a2830', w: '#f8f4ee', p: '#f0a0ac' };
+    (CRITTERS[kind] || []).forEach((row, j) => {
+      for (let i = 0; i < row.length; i++) {
+        if (row[i] === '.') continue;
+        ctx.fillStyle = pal[row[i]];
+        ctx.fillRect(x + i * u, y + j * u, u, u);
+      }
+    });
+  }
+  // 怒っている印（赤い 4つの かぎ形）
+  function drawAnger(x, y) {
+    const u = T / 16;
+    ctx.fillStyle = '#d8363a';
+    [[0, 2, 3, 1], [2, 0, 1, 3], [4, 0, 1, 3], [4, 2, 3, 1], [0, 4, 3, 1], [2, 4, 1, 3], [4, 4, 3, 1], [4, 4, 1, 3]].forEach(([a, b, w, h]) => ctx.fillRect(x + a * u, y + b * u, w * u, h * u));
   }
   function camera(pos, view, size) {
     return size <= view ? Math.round((size - view) / 2) : Math.round(Math.max(0, Math.min(size - view, pos + T / 2 - view / 2)));
@@ -420,29 +578,24 @@
         }
       }]);
     });
-    (m.gates || []).filter((g) => !save.opened[g.id]).forEach((g) => {
-      for (let gx = g.x; gx < g.x + (g.w || 1); gx++) {
-        for (let gy = g.y; gy < g.y + (g.h || 1); gy++) {
-          list.push([(gy + 1) * T, () => {
-            const f = g.img && frame(g.img);
-            if (f) drawImage(g.img, gx * T - cx, (gy + 1) * T - f[3] - cy);
-            if (g.mark === false || gx !== g.x || gy !== g.y) return; // 鍵の印は 1つだけ
-            ctx.fillStyle = '#ffd84a';
-            ctx.font = 'bold ' + (9 * T) / 16 + 'px sans-serif';
-            ctx.textAlign = 'center';
-            ctx.fillText('🔒', gx * T - cx + ((g.w || 1) * T) / 2, gy * T - cy + T / 4);
-          }]);
-        }
-      }
-    });
-    (m.npcs || []).forEach((n) => {
+    people(m).forEach((n) => {
       const q = Life.npcPose(n, now);
-      list.push([(q.y + 1) * T, () => drawChara(n.img, Math.round(q.x * T) - cx, Math.round(q.y * T) - cy, n.facing || n.dir || 'down', q.frame)]);
+      list.push([(q.y + 1) * T, () => {
+        const px = Math.round(q.x * T) - cx;
+        const py = Math.round(q.y * T) - cy;
+        if (n.critter) drawCritter(n.critter, px, py);
+        else drawChara(n.img, px, py, n.facing || n.dir || 'down', q.frame);
+        if (n.mark !== false && eventOf(n) && Math.floor(now / 450) % 3) {
+          if (n.mark === 'anger') drawAnger(px + T - (6 * T) / 16, py - (T * 10) / 16);
+          else drawNotice(px + T / 2, py - (T * 13) / 16);
+        }
+      }]);
     });
     if (m.traffic && artOf(m).sheet) Life.drawCars(m, list, ctx, artOf(m).sheet, carFrame, cx, cy);
     const pose = walk && p < 0.75 ? (step % 2 ? 1 : 3) : 0;
     list.push([hy + T + 0.1, () => drawChara('hero', Math.round(hx) - cx, Math.round(hy) - cy, save.dir, pose)]);
     list.sort((a, b) => a[0] - b[0]).forEach((e) => e[1]());
+    drawLocks(m, cx, cy);
   }
 
   function loop(now) {
