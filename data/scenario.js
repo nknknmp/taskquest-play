@@ -2,7 +2,7 @@
 // 今 入っているのは 仕組みを試すための 見本。自由に書き換えてよい。
 window.SCENARIO = {
   // 地図の形を大きく変えたら この数字を1つ増やす（前のセーブは 場所だけ最初に戻る）
-  version: 5,
+  version: 6,
 
   // 最初に立つ場所（x は左から、y は上から。0 から数える）
   start: { map: 'floor2', x: 4, y: 4, dir: 'down' },
@@ -10,7 +10,10 @@ window.SCENARIO = {
   // 地図の 1文字が何の地面か。solid: true は通れない
   legend: {
     // mix: ときどき 別の絵にする（[絵の名前, 100マスに何マス]）
-    '.': { img: 'grass', mix: [['grass_a', 8], ['grass_c', 8], ['grass_b', 3], ['grass_flower', 3]] },
+    // deco: 草の上の飾り（[絵の名前, 1000マスに何マス]）
+    '.': { img: 'grass', mix: [['grass_a', 10], ['grass_c', 10], ['grass_b', 5], ['grass_flower', 3]],
+      deco: [['tuft', 30], ['tuft_small', 35], ['tuft_pair', 25], ['tuft_big', 10], ['flower_yellow_small', 14], ['flower_white_small', 14],
+        ['flower_pink_small', 10], ['flower_white', 6], ['flower_yellow', 6], ['pebble', 8], ['stone', 4], ['mushroom', 2]] },
     '=': { img: 'sidewalk' },
     '#': { img: 'road' },
     '-': { img: 'road_line' },
@@ -21,8 +24,8 @@ window.SCENARIO = {
     'r': { img: 'floor_wood', solid: true },
     'w': { img: 'wall_top', solid: true },
     'W': { img: 'wall_bottom', solid: true },
-    // 部屋の仕切り：細い線で つながって見える壁。edge の色を変えると 壁の色が変わる
-    'x': { edge: { fill: '#cfc5ba', line: '#7a6e76' }, solid: true },
+    // 部屋の仕切り：つながって見える壁。edge の色を変えると 壁の色が変わる
+    'x': { edge: { fill: '#a99b9a', line: '#5e525c' }, solid: true },
   },
 
   // 人の見た目。style は 'short' 'long' 'bald' 'bun' 'spiky'。色は 好きに変えられる
@@ -58,12 +61,13 @@ window.SCENARIO = {
       // [絵の名前, x, y]（絵の左上のマス）
       objects: [
         ['stair_up', 8, 0],
+        // 正面向きの家具は 奥の壁に背をつけて、横も すき間なく並べる
         // 奥の左: 洗面所
         ['rug', 2, 3],
         ['washstand', 1, 0],
         ['towels', 3, 0],
-        ['toilet', 5, 1],
-        ['plant', 6, 1],
+        ['plant', 5, 1],
+        ['toilet', 6, 0],
         // 奥の右: キッチン
         ['kitchen_run', 14, 0],
         // 手前の左: リビング
@@ -131,24 +135,22 @@ window.SCENARIO = {
         // 奥の右: バスルーム
         ['towels', 14, 0],
         ['washstand', 16, 0],
-        ['toilet', 19, 1],
+        ['toilet', 18, 0],
+        ['plant', 19, 1],
         ['rug', 16, 3],
         ['bathtub', 18, 4],
         // 手前の左: 主寝室
-        ['rug_big', 2, 10],
+        ['rug_big', 3, 9],
         ['cabinet', 1, 6],
-        ['nightstand', 2, 8],
-        ['bed_double', 3, 8],
-        ['nightstand', 5, 8],
-        ['dresser', 5, 12],
+        ['nightstand', 3, 7],
+        ['bed_double', 4, 7],
+        ['nightstand', 6, 7],
         ['plant', 1, 12],
         // 手前の右: 予備の部屋 と 廊下
         ['cabinet', 14, 6],
-        ['desk', 16, 6],
-        ['chair', 16, 8],
-        ['nightstand', 18, 8],
-        ['bed', 19, 8],
-        ['bookshelf', 14, 11],
+        ['bookshelf', 16, 6],
+        ['nightstand', 18, 7],
+        ['bed', 19, 7],
         ['plant', 19, 12],
         ['plant', 8, 12],
       ],
@@ -196,6 +198,50 @@ window.SCENARIO = {
         '..............................................',
       ],
       objects: [
+        // 花のまとまりと しげみ（花は上を歩ける。しげみは通れない）
+        ['flower_pink', 1, 12],
+        ['flower_pink_small', 2, 12],
+        ['flower_pink', 2, 13],
+        ['flower_yellow', 13, 10],
+        ['flower_yellow_small', 14, 10],
+        ['flower_yellow', 14, 11],
+        ['flower_white', 13, 6],
+        ['flower_white_small', 14, 7],
+        ['flower_purple', 23, 7],
+        ['flower_blue', 24, 8],
+        ['flower_pink', 41, 13],
+        ['flower_pink_small', 42, 13],
+        ['flower_white', 43, 12],
+        ['flower_yellow', 5, 23],
+        ['flower_yellow_small', 6, 23],
+        ['flower_yellow', 6, 24],
+        ['flower_pink', 13, 23],
+        ['flower_purple', 14, 23],
+        ['flower_blue', 14, 24],
+        ['flower_white', 23, 23],
+        ['flower_white_small', 24, 23],
+        ['flower_pink', 33, 24],
+        ['flower_yellow', 38, 23],
+        ['flower_purple', 39, 23],
+        ['tuft_big', 4, 23],
+        ['tuft_big', 15, 24],
+        ['tuft', 25, 23],
+        ['stone', 21, 24],
+        ['mushroom', 3, 22],
+        ['bush', 1, 13],
+        ['bush_berry', 3, 14],
+        ['bush', 2, 14],
+        ['bush', 14, 14],
+        ['bush', 24, 14],
+        ['bush_berry', 41, 14],
+        ['bush', 42, 14],
+        ['bush', 4, 22],
+        ['bush_berry', 15, 23],
+        ['bush', 25, 22],
+        ['bush', 26, 23],
+        ['bush_berry', 37, 22],
+        ['bush', 10, 24],
+        ['bush', 30, 22],
         ['house_orange', 4, 2],
         ['house_blue', 15, 2],
         ['house_garage', 25, 1],

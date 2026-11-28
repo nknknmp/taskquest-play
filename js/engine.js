@@ -260,58 +260,36 @@
   resize();
 
   // 同じ場所は いつも同じ模様になるように、場所から番号を作る
-  function tileImage(tile, x, y) {
-    if (!tile.mix) return tile.img;
+  // [[名前, 割合]] から 場所ごとに 1つ選ぶ（total のうち割合ぶん。どれでもなければ null）
+  function pick(list, x, y, total) {
     let n = ((x * 374761393 + y * 668265263) >>> 0);
-    n = (Math.imul(n ^ (n >>> 13), 1274126177) >>> 0) % 100;
-    for (const [name, share] of tile.mix) {
+    n = (Math.imul(n ^ (n >>> 13), 1274126177) >>> 0) % total;
+    for (const [name, share] of list) {
       if (n < share) return name;
       n -= share;
     }
-    return tile.img;
+    return null;
   }
+  const tileImage = (tile, x, y) => (tile.mix && pick(tile.mix, x, y, 100)) || tile.img;
   // 部屋の仕切り。1マスずつ枠を描くと ブロックが並んで見えるので、
-  // となりの床を下に敷いて、まん中に細い帯を となりの仕切りへ つなげて描く
-  const THICK = 6;
+  // 全面を同じ色でぬり、線は 仕切りではないマスと接する辺にだけ引く
   function drawPartition(m, style, x, y, px, py) {
-    const at = (dx, dy) => {
+    const open = (dx, dy) => {
       const row = m.tiles[y + dy];
-      return (row && SC.legend[row[x + dx]]) || null;
+      const t = row && SC.legend[row[x + dx]];
+      return !!t && !t.edge;
     };
-    // 下地：左半分は左どなり、右半分は右どなりの 床や壁
-    [[-1, 0], [1, T / 2]].forEach(([dx, off]) => {
-      const n = at(dx, 0);
-      const f = n && !n.edge && n.img !== 'mat' && frame(n.img);
-      if (f) ctx.drawImage(sheet, f[0] + off, f[1], T / 2, T, px + off, py, T / 2, T);
+    ctx.fillStyle = style.fill;
+    ctx.fillRect(px, py, T, T);
+    ctx.fillStyle = style.line;
+    if (open(0, -1)) ctx.fillRect(px, py, T, 1);
+    if (open(0, 1)) ctx.fillRect(px, py + T - 1, T, 1);
+    if (open(-1, 0)) ctx.fillRect(px, py, 1, T);
+    if (open(1, 0)) ctx.fillRect(px + T - 1, py, 1, T);
+    // 内側の角の 点
+    [[-1, -1, 0, 0], [1, -1, T - 1, 0], [-1, 1, 0, T - 1], [1, 1, T - 1, T - 1]].forEach(([dx, dy, cx, cy]) => {
+      if (open(dx, dy)) ctx.fillRect(px + cx, py + cy, 1, 1);
     });
-    [[-1, 0], [1, T / 2]].forEach(([dx, off]) => {
-      const side = at(dx, 0);
-      const diag = at(dx, -1);
-      const f = side && side.edge && diag && !diag.edge && frame(diag.img);
-      if (f) ctx.drawImage(sheet, f[0] + off, f[1], T / 2, T / 2, px + off, py, T / 2, T / 2);
-    });
-    // 横にのびる仕切り（下のはしの壁など）は、上の半分に 上の床を敷く
-    const above = at(0, -1);
-    const af = above && !above.edge && frame(above.img);
-    if (af) ctx.drawImage(sheet, af[0], af[1], T, T / 2, px, py, T, T / 2);
-    // 仕切り同士だけを つなぐ
-    const up = !!(at(0, -1) || {}).edge;
-    const down = !!(at(0, 1) || {}).edge;
-    const left = !!(at(-1, 0) || {}).edge;
-    const right = !!(at(1, 0) || {}).edge;
-    const a = (T - THICK) / 2;
-    const b = a + THICK;
-    const bars = (grow, color) => {
-      ctx.fillStyle = color;
-      const put = (x0, y0, x1, y1) => ctx.fillRect(px + x0, py + y0, x1 - x0, y1 - y0);
-      put(a - grow, a - grow, b + grow, b + grow);
-      if (up) put(a - grow, 0, b + grow, b);
-      if (down) put(a - grow, a, b + grow, T);
-      if (left) put(0, a - grow, b, b + grow);
-      if (right) put(a, a - grow, T, b + grow);
-    };
-    bars(1, style.line);
-    bars(0, style.fill);
   }
   function drawImage(name, x, y) {
     const f = frame(name);
@@ -357,6 +335,9 @@
           ctx.fillStyle = FALLBACK[tile.img] || '#888';
           ctx.fillRect(x * T - cx, y * T - cy, T, T);
         }
+        // 草の上に ところどころ 花や草むらを置く
+        const extra = tile.deco && pick(tile.deco, x + 101, y + 57, 1000);
+        if (extra) drawImage(extra, x * T - cx, y * T - cy);
       }
     });
 

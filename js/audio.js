@@ -1,5 +1,5 @@
 // 効果音と BGM を WebAudio で合成する（音声ファイルは使わない）。6souQuest の audio.js が もと。
-// 曲は このゲーム用に書いた 短いループ。直すときは SONGS の数字を変える。
+// 曲は このゲーム用に書いた 短いループ（外は明るく、家の中は静か）。直すときは SONGS の数字を変える。
 (function () {
   let ctx = null;
   let master = null;
@@ -67,13 +67,15 @@
     if (f) f(ctx.currentTime + 0.01);
   }
 
-  // ---- BGM ----（静かで 少し さみしい曲。1要素 = 8分音符。数字は MIDI ノート、0 は休み）
+  // ---- BGM ----（1要素 = 8分音符。数字は MIDI ノート、0 は休み。hold は 音の長さ）
   const SONGS = {
+    // 外：明るく のんびり（ハ長調。はずむ感じに 短めの音）
     outside: {
-      bpm: 66,
-      lead: [76, 0, 0, 72, 0, 0, 71, 0, 69, 0, 0, 0, 0, 0, 0, 0, 72, 0, 0, 69, 0, 0, 67, 0, 64, 0, 0, 0, 0, 0, 0, 0,
-        74, 0, 0, 72, 0, 0, 69, 0, 72, 0, 71, 0, 0, 0, 0, 0, 68, 0, 0, 71, 0, 0, 74, 0, 76, 0, 0, 0, 0, 0, 0, 0],
-      bass: [45, 52, 57, 52, 41, 48, 53, 48, 50, 57, 62, 57, 40, 47, 52, 56],
+      bpm: 108,
+      hold: 1.5,
+      lead: [72, 0, 76, 79, 0, 76, 79, 0, 81, 0, 79, 76, 0, 0, 74, 76, 77, 0, 81, 84, 0, 81, 79, 0, 76, 0, 74, 72, 74, 0, 0, 0,
+        72, 0, 76, 79, 0, 76, 84, 0, 83, 0, 81, 79, 0, 0, 76, 79, 81, 0, 77, 74, 0, 76, 79, 0, 76, 0, 74, 0, 72, 0, 0, 0],
+      bass: [48, 55, 52, 55, 45, 52, 48, 52, 41, 48, 45, 48, 43, 50, 47, 50, 48, 55, 52, 55, 43, 50, 47, 50, 41, 48, 43, 50, 48, 55, 48, 55],
     },
     inside: {
       bpm: 56,
@@ -101,10 +103,10 @@
       if (muted) { nextTime = ctx.currentTime + 0.1; return; }
       while (nextTime < ctx.currentTime + 0.25) {
         const n = song.lead[step % song.lead.length];
-        if (n) tone(n, nextTime, beat * 3.2, 'triangle', 0.075);
+        if (n) tone(n, nextTime, beat * (song.hold || 3.2), 'triangle', 0.075);
         if (step % 2 === 0) {
           const b = song.bass[(step / 2) % song.bass.length];
-          if (b) tone(b, nextTime, beat * 2.8, 'sine', 0.09);
+          if (b) tone(b, nextTime, beat * (song.hold || 2.8), 'sine', 0.09);
         }
         step++;
         nextTime += beat;
