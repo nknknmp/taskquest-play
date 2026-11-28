@@ -1,7 +1,8 @@
 // ゲームの仕組み。物語や地図は data/scenario.js に書く（ここは直さなくてよい）。
 (function () {
   'use strict';
-  const T = 16;
+  // 1マスの大きさ。室内は 16（2倍で表示）、町（地図に tile: 32）は 32（その半分の倍率で表示して マスの見た目の大きさを そろえる）
+  let T = 16;
   const SC = window.SCENARIO;
   const SAVE_KEY = 'tq_save';
   const STEP_MS = 170;
@@ -14,14 +15,17 @@
   const dialog = document.getElementById('dialog');
 
   // ---------- 絵（無いときは 色の四角で代わりに描く） ----------
-  let sheet = null;
   const FALLBACK = { grass: '#c0d470', partition: '#5c4648', sidewalk: '#c4c0b6', road: '#5c5c64', road_line: '#8a8248', floor_wood: '#b98a5a', wall_top: '#d8ccb0', wall_bottom: '#c8bc9c', mat: '#963c3c' };
-  if (window.ATLAS) {
+  // 絵は 2枚: 室内（window.ATLAS）と 町（window.TOWN）。地図の tile で 使い分ける
+  [window.ATLAS, window.TOWN].forEach((a) => {
+    if (!a) return;
     const img = new Image();
-    img.onload = () => { sheet = img; };
-    img.src = window.ATLAS.src;
-  }
-  const frame = (name) => (sheet && window.ATLAS.f[name]) || null;
+    img.onload = () => { a.sheet = img; };
+    img.src = a.src;
+  });
+  const artOf = (m) => (m.tile === 32 ? window.TOWN : window.ATLAS) || { f: {}, meta: {} };
+  const frameIn = (a, name) => (a && a.sheet && a.f[name]) || null;
+  const frame = (name) => frameIn(artOf(map()), name);
 
   // ---------- セーブ ----------
   // アプリでは本体に保存する（ネット版と内蔵版のどちらを開いても同じセーブになる）
@@ -59,7 +63,9 @@
   const gateAt = (x, y) => (map().gates || []).find((g) => !save.opened[g.id] && inRect(x, y, g.x, g.y, g.w || 1, g.h || 1));
   function objectBlocks(x, y) {
     return (map().objects || []).some(([name, ox, oy]) => {
-      const m = window.ATLAS && window.ATLAS.meta[name];
+      const m = artOf(map()).meta[name];
+      // 町の物は 通れないマスを 1つずつ（cells）、室内の物は 四角（solid）で 決めてある
+      if (m && m.cells) return m.cells.some(([cx, cy]) => x === ox + cx && y === oy + cy);
       if (!m || !m.solid) return false;
       const [l, t, r, b] = m.solid;
       if ((m.open || []).some(([px, py]) => x === ox + px && y === oy + py)) return false;
@@ -250,8 +256,12 @@
 
   // ---------- 描く ----------
   let scale = 3;
+  let sized = 0; // いまの画面の大きさを決めたときの 1マスの大きさ
   function resize() {
-    scale = Math.max(2, Math.floor(Math.min(window.innerWidth / (11 * T), window.innerHeight / (13 * T))));
+    sized = map().tile || 16;
+    T = sized;
+    const indoor = Math.max(2, Math.floor(Math.min(window.innerWidth / (11 * 16), window.innerHeight / (13 * 16))));
+    scale = T === 32 ? Math.max(1, Math.floor(indoor / 2)) : indoor;
     canvas.width = Math.ceil(window.innerWidth / scale);
     canvas.height = Math.ceil(window.innerHeight / scale);
     ctx.imageSmoothingEnabled = false;
@@ -270,7 +280,7 @@
     }
     return null;
   }
-  const tileImage = (tile, x, y) => (tile.mix && pick(tile.mix, x, y, 100)) || tile.img;
+  const tileImage = (tile, x, y) => (tile.mix && pick(tile.mix, x, y, 100)) || (tile.odd && x % 2 ? tile.odd : tile.img);
   // 部屋の仕切り。1マスずつ枠を描くと ブロックが並んで見えるので、
   // 全面を同じ色でぬり、線は 仕切りではないマスと接する辺にだけ引く
   function drawPartition(m, style, x, y, px, py) {
@@ -291,23 +301,44 @@
       if (open(dx, dy)) ctx.fillRect(px + cx, py + cy, 1, 1);
     });
   }
-  function drawImage(name, x, y) {
-    const f = frame(name);
-    if (f) ctx.drawImage(sheet, f[0], f[1], f[2], f[3], x, y, f[2], f[3]);
+  function drawImage(name, x, y, h) {
+    const a = artOf(map());
+    const f = frameIn(a, name);
+    if (f) {
+      const hh = h === undefined ? f[3] : Math.min(h, f[3]); // h: 上から この高さだけ描く
+      ctx.drawImage(a.sheet, f[0], f[1], f[2], hh, x, y, f[2], hh);
+    }
     return !!f;
+  }
+  // 町の家の 通路と車庫の前: 家ごとの幅の舗装を、階段の下から 歩道の手前（草でなくなる所）まで くり返す
+  function drawWays(m, cx, cy) {
+    (m.objects || []).forEach(([name, ox, oy]) => {
+      const meta = artOf(m).meta[name];
+      (meta && meta.ways || []).forEach((w) => {
+        const f = frame(w.img);
+        if (!f) return;
+        const x = ox * T + w.x;
+        const top = oy * T + w.y;
+        let row = Math.floor(top / T);
+        const col = Math.floor((x + f[2] / 2) / T);
+        while (m.tiles[row] && m.tiles[row][col] === '.') row += 1;
+        for (let y = top; y < row * T; y += f[3]) drawImage(w.img, x - cx, y - cy, row * T - y);
+      });
+    });
   }
   // walkFrame: 0=立ち 1=片足 2=立ち 3=もう片方の足
   function drawChara(name, x, y, dir, walkFrame) {
     // art/差し替え/<名前>.png を置いたときは その絵（横3コマ×縦4方向、1コマ 16×32）
-    const f = frame(name);
+    const k = T / 16; // 町では 2倍で描く
+    const f = frameIn(window.ATLAS, name);
     if (f) {
       const col = walkFrame === 1 ? 1 : walkFrame === 3 ? 2 : 0;
-      ctx.drawImage(sheet, f[0] + col * T, f[1] + ROW[dir] * 32, T, 32, x, y - T, T, 32);
+      ctx.drawImage(window.ATLAS.sheet, f[0] + col * 16, f[1] + ROW[dir] * 32, 16, 32, x, y - T, T, 32 * k);
       return;
     }
     // ふつうは 六層クエストと同じ ドット絵（16×24）。足元を マスの下に そろえる
     const sp = Chara.sprite(SC.looks[name] || SC.looks.hero, dir, walkFrame);
-    ctx.drawImage(sp, x, y + T - sp.height);
+    ctx.drawImage(sp, x, y + T - sp.height * k, sp.width * k, sp.height * k);
   }
   function camera(pos, view, size) {
     return size <= view ? Math.round((size - view) / 2) : Math.round(Math.max(0, Math.min(size - view, pos + T / 2 - view / 2)));
@@ -315,6 +346,7 @@
 
   function draw(now) {
     const m = map();
+    if ((m.tile || 16) !== sized) resize(); // 室内と町を 行き来した
     const p = walk ? Math.min(1, (now - walk.start) / STEP_MS) : 1;
     const hx = (walk ? walk.fx + (save.x - walk.fx) * p : save.x) * T;
     const hy = (walk ? walk.fy + (save.y - walk.fy) * p : save.y) * T;
@@ -341,11 +373,13 @@
       }
     });
 
+    drawWays(m, cx, cy);
+
     // 下にあるものほど 手前に描く
     const list = [];
     (m.objects || []).forEach(([name, ox, oy]) => {
       const f = frame(name);
-      const meta = (window.ATLAS && window.ATLAS.meta[name]) || {};
+      const meta = artOf(m).meta[name] || {};
       let bottom = oy * T + (f ? f[3] : T);
       if (meta.base !== undefined) bottom = (oy + meta.base + 1) * T - 0.5;
       if (meta.flat) bottom = -1;
@@ -362,11 +396,11 @@
           list.push([(gy + 1) * T, () => {
             const f = g.img && frame(g.img);
             if (f) drawImage(g.img, gx * T - cx, (gy + 1) * T - f[3] - cy);
-            if (g.mark === false) return;
+            if (g.mark === false || gx !== g.x || gy !== g.y) return; // 鍵の印は 1つだけ
             ctx.fillStyle = '#ffd84a';
-            ctx.font = 'bold 9px sans-serif';
+            ctx.font = 'bold ' + (9 * T) / 16 + 'px sans-serif';
             ctx.textAlign = 'center';
-            ctx.fillText('🔒', gx * T - cx + 8, gy * T - cy + 4);
+            ctx.fillText('🔒', gx * T - cx + ((g.w || 1) * T) / 2, gy * T - cy + T / 4);
           }]);
         }
       }
