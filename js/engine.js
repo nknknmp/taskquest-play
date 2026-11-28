@@ -15,7 +15,7 @@
 
   // ---------- 絵（無いときは 色の四角で代わりに描く） ----------
   let sheet = null;
-  const FALLBACK = { grass: '#7eb05c', sidewalk: '#c4c0b6', road: '#5c5c64', road_line: '#8a8248', floor_wood: '#b98a5a', wall_top: '#d8ccb0', wall_bottom: '#c8bc9c', mat: '#963c3c' };
+  const FALLBACK = { grass: '#c0d470', sidewalk: '#c4c0b6', road: '#5c5c64', road_line: '#8a8248', floor_wood: '#b98a5a', wall_top: '#d8ccb0', wall_bottom: '#c8bc9c', mat: '#963c3c' };
   if (window.ATLAS) {
     const img = new Image();
     img.onload = () => { sheet = img; };
@@ -28,22 +28,23 @@
   const storage = window.Android && window.Android.getSave
     ? { get: () => window.Android.getSave(), set: (v) => window.Android.setSave(v) }
     : { get: () => localStorage.getItem(SAVE_KEY), set: (v) => localStorage.setItem(SAVE_KEY, v) };
-  const fresh = () => ({ map: SC.start.map, x: SC.start.x, y: SC.start.y, dir: SC.start.dir || 'down', spent: 0, opened: {} });
+  const fresh = () => ({ v: SC.version, map: SC.start.map, x: SC.start.x, y: SC.start.y, dir: SC.start.dir || 'down', spent: 0, opened: {}, earned: 0, tasks: [] });
   let save = fresh();
   try {
     const raw = JSON.parse(storage.get() || 'null');
     if (raw) {
       save = Object.assign(fresh(), raw);
-      // 地図の名前が変わっていたら 場所だけ最初に戻す（使ったポイントは残す）
-      if (!SC.maps[save.map]) Object.assign(save, { map: SC.start.map, x: SC.start.x, y: SC.start.y });
+      // 地図を作り直したとき（version が違う・地図が無い）は 場所だけ最初に戻す（ポイントやタスクは残す）
+      if (raw.v !== SC.version || !SC.maps[save.map]) Object.assign(save, { v: SC.version, map: SC.start.map, x: SC.start.x, y: SC.start.y });
     }
   } catch (e) { /* こわれていたら 最初から */ }
   const store = () => storage.set(JSON.stringify(save));
 
-  // 使えるポイント = もらった合計 − ゲームで使った分
-  const available = () => Math.max(0, Points.total - save.spent);
+  // 使えるポイント = TaskLog の合計 + ゲーム内のタスクでためた分 − 使った分
+  const available = () => Math.max(0, Points.total + save.earned - save.spent);
   function showPoints() {
-    document.getElementById('points').textContent = Points.linked ? available() + ' pt' : 'TaskLog が見つかりません';
+    document.getElementById('points').textContent = available() + ' pt';
+    document.getElementById('nolink').hidden = Points.linked;
   }
 
   // ---------- 地図 ----------
@@ -61,6 +62,7 @@
       const m = window.ATLAS && window.ATLAS.meta[name];
       if (!m || !m.solid) return false;
       const [l, t, r, b] = m.solid;
+      if ((m.open || []).some(([px, py]) => x === ox + px && y === oy + py)) return false;
       return x >= ox + l && x <= ox + r && y >= oy + t && y <= oy + b;
     });
   }
@@ -74,6 +76,30 @@
   // ---------- 会話 ----------
   let talking = null; // { lines, i, name, done }
   let choosing = false;
+  // 文字は 1文字ずつ出す。出ている途中のタップは 全部表示、出きったあとのタップで 次へ
+  const TYPE_MS = 45;
+  const WAIT_MS = 300; // 出きってから この間のタップは 無視する（連打で飛ばさないように）
+  let typing = null; // { el, text, n, timer }
+  let shownAt = 0;
+
+  function finishTyping() {
+    if (!typing) return;
+    clearInterval(typing.timer);
+    typing.el.textContent = typing.text;
+    typing = null;
+    shownAt = performance.now();
+    dialog.classList.add('ready');
+  }
+  function type(el, text) {
+    if (typing) clearInterval(typing.timer);
+    dialog.classList.remove('ready');
+    typing = { el, text, n: 0 };
+    typing.timer = setInterval(() => {
+      typing.n += 1;
+      el.textContent = text.slice(0, typing.n);
+      if (typing.n >= text.length) finishTyping();
+    }, TYPE_MS);
+  }
 
   function render(name, text, choices) {
     dialog.innerHTML = '';
@@ -86,20 +112,26 @@
       box.appendChild(n);
     }
     const p = document.createElement('p');
-    p.textContent = text;
     box.appendChild(p);
     (choices || []).forEach(([label, fn]) => {
       const b = document.createElement('button');
       b.className = 'choice';
       b.textContent = label;
-      b.addEventListener('click', (e) => { e.stopPropagation(); fn(); });
+      // この ボタンの上で 指を下ろしたときだけ 選ぶ（前のタップが 選択肢に当たらないように）
+      let armed = false;
+      b.addEventListener('pointerdown', (e) => { e.stopPropagation(); armed = true; });
+      b.addEventListener('click', (e) => { e.stopPropagation(); if (armed) { Sound.sfx('select'); fn(); } });
+      b.dataset.choice = label;
       box.appendChild(b);
     });
     dialog.appendChild(box);
     dialog.classList.add('show');
     document.body.classList.add('talking');
+    type(p, text);
+    if (choices) finishTyping();
   }
   function close() {
+    finishTyping();
     talking = null;
     choosing = false;
     dialog.classList.remove('show');
@@ -111,13 +143,17 @@
   }
   function next() {
     if (!talking || choosing) return;
+    if (typing) return finishTyping();
+    if (performance.now() - shownAt < WAIT_MS) return;
+    Sound.sfx('talk');
     talking.i += 1;
     if (talking.i < talking.lines.length) return render(talking.name, talking.lines[talking.i]);
     const done = talking.done;
     close();
     if (done) done();
   }
-  dialog.addEventListener('click', next);
+  // click ではなく pointerdown。click だと A を押した同じタップが 出たばかりの枠に当たって 1つ目が飛ぶ
+  dialog.addEventListener('pointerdown', (e) => { e.preventDefault(); next(); });
 
   // ---------- ポイントの関門 ----------
   function tryGate(g) {
@@ -126,6 +162,7 @@
     say('', g.ask || [], () => {
       const have = available();
       if (have < g.cost) {
+        Sound.sfx('no');
         say('', 'ここを進むには ' + g.cost + ' pt 必要です。（今は ' + have + ' pt）\nTaskLog のタスクをクリアしよう。');
         return;
       }
@@ -137,13 +174,14 @@
           store();
           showPoints();
           close();
+          Sound.sfx('open');
           if (g.done) say('', g.done);
         }],
         ['やめる', close],
       ]);
       talking = { lines: [], i: 0 };
     });
-    if (!(g.ask && g.ask.length)) next();
+    if (!(g.ask && g.ask.length)) { finishTyping(); shownAt = 0; next(); }
   }
 
   // ---------- 主人公 ----------
@@ -184,7 +222,7 @@
     }
     const d = Pad.held;
     if (!d) bumped = null;
-    if (walk || talking || !d) return;
+    if (walk || talking || !d || document.body.classList.contains('menu-open')) return;
     save.dir = d;
     const nx = save.x + DIRS[d][0];
     const ny = save.y + DIRS[d][1];
@@ -214,6 +252,17 @@
   window.addEventListener('resize', resize);
   resize();
 
+  // 同じ場所は いつも同じ模様になるように、場所から番号を作る
+  function tileImage(tile, x, y) {
+    if (!tile.mix) return tile.img;
+    let n = ((x * 374761393 + y * 668265263) >>> 0);
+    n = (Math.imul(n ^ (n >>> 13), 1274126177) >>> 0) % 100;
+    for (const [name, share] of tile.mix) {
+      if (n < share) return name;
+      n -= share;
+    }
+    return tile.img;
+  }
   function drawImage(name, x, y) {
     const f = frame(name);
     if (f) ctx.drawImage(sheet, f[0], f[1], f[2], f[3], x, y, f[2], f[3]);
@@ -245,7 +294,7 @@
       for (let x = 0; x < row.length; x++) {
         const tile = SC.legend[row[x]];
         if (!tile) continue;
-        if (!drawImage(tile.img, x * T - cx, y * T - cy)) {
+        if (!drawImage(tileImage(tile, x, y), x * T - cx, y * T - cy)) {
           ctx.fillStyle = FALLBACK[tile.img] || '#888';
           ctx.fillRect(x * T - cx, y * T - cy, T, T);
         }
@@ -256,7 +305,10 @@
     const list = [];
     (m.objects || []).forEach(([name, ox, oy]) => {
       const f = frame(name);
-      const bottom = oy * T + (f ? f[3] : T);
+      const meta = (window.ATLAS && window.ATLAS.meta[name]) || {};
+      let bottom = oy * T + (f ? f[3] : T);
+      if (meta.base !== undefined) bottom = (oy + meta.base + 1) * T - 0.5;
+      if (meta.flat) bottom = -1;
       list.push([bottom, () => {
         if (!drawImage(name, ox * T - cx, oy * T - cy)) {
           ctx.fillStyle = '#6a5a80';
@@ -289,6 +341,7 @@
 
   function loop(now) {
     update(now);
+    Sound.bgm(map().bgm || null);
     draw(now);
     requestAnimationFrame(loop);
   }
@@ -305,6 +358,7 @@
     tools.hidden = false;
     document.getElementById('addPt').addEventListener('click', (e) => { Points.addDebug(1); showPoints(); e.target.blur(); });
     document.getElementById('reset').addEventListener('click', () => {
+      if (!window.confirm('セーブ（場所・ポイント・ゲーム内タスク）を消して 最初からにしますか？')) return;
       localStorage.removeItem(SAVE_KEY);
       localStorage.removeItem('tq_debug_points');
       location.reload();
@@ -312,9 +366,11 @@
   }
 
   Pad.mount(document.getElementById('stage'), pressA);
+  // ブラウザは 一度さわるまで 音を出せない
+  ['pointerdown', 'keydown'].forEach((n) => document.addEventListener(n, () => Sound.unlock(), true));
   onResume();
   requestAnimationFrame(loop);
 
   // 動作確認用
-  window.Game = { get save() { return save; }, available, pressA };
+  window.Game = { get save() { return save; }, get talking() { return !!talking; }, available, pressA, store, refresh: showPoints };
 })();

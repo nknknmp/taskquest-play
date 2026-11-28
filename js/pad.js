@@ -24,7 +24,9 @@
     onA = aHandler;
     const wrap = document.createElement('div');
     wrap.className = 'pad-layer';
-    wrap.innerHTML = '<div class="pad"><span class="pad-u">▲</span><span class="pad-l">◀</span><span class="pad-r">▶</span><span class="pad-d">▼</span></div><button class="pad-a">A</button>';
+    // 矢印は 4つとも同じ形の絵を回して使う（◀▶ の文字は スマホで絵文字になる）
+    const arrow = '<svg viewBox="0 0 24 24"><path d="M12 5 20 18H4Z"/></svg>';
+    wrap.innerHTML = '<div class="pad">' + ['u', 'l', 'r', 'd'].map((d) => '<span class="pad-' + d + '">' + arrow + '</span>').join('') + '</div><button class="pad-a">A</button>';
     container.appendChild(wrap);
     padEl = wrap.querySelector('.pad');
     padEl.addEventListener('pointerdown', (e) => {
@@ -42,6 +44,8 @@
   }
 
   document.addEventListener('keydown', (e) => {
+    // 文字の入力中や メニューを開いている間は 拾わない
+    if ((e.target && e.target.tagName === 'INPUT') || document.body.classList.contains('menu-open')) return;
     const d = KEYS[e.key];
     if (d) { e.preventDefault(); keyHeld = d; return; }
     if (e.key === 'Enter' || e.key === ' ' || e.key === 'z') {
