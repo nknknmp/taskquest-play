@@ -15,7 +15,7 @@
 
   // ---------- 絵（無いときは 色の四角で代わりに描く） ----------
   let sheet = null;
-  const FALLBACK = { grass: '#c0d470', sidewalk: '#c4c0b6', road: '#5c5c64', road_line: '#8a8248', floor_wood: '#b98a5a', wall_top: '#d8ccb0', wall_bottom: '#c8bc9c', mat: '#963c3c' };
+  const FALLBACK = { grass: '#c0d470', partition: '#5c4648', sidewalk: '#c4c0b6', road: '#5c5c64', road_line: '#8a8248', floor_wood: '#b98a5a', wall_top: '#d8ccb0', wall_bottom: '#c8bc9c', mat: '#963c3c' };
   if (window.ATLAS) {
     const img = new Image();
     img.onload = () => { sheet = img; };
@@ -208,6 +208,8 @@
   }
 
   let bumped = null;
+  // 移動（ドア・階段）の直後は、押したままの向きでは 歩かない（着いた先で すぐ戻らないように）
+  let latch = null;
   function update(now) {
     if (walk && now - walk.start >= STEP_MS) {
       walk = null;
@@ -217,11 +219,16 @@
         save.x = w.tx;
         save.y = w.ty;
         save.dir = w.dir || save.dir;
+        latch = Pad.held;
       }
       store();
     }
     const d = Pad.held;
     if (!d) bumped = null;
+    if (latch) {
+      if (d === latch) return;
+      latch = null;
+    }
     if (walk || talking || !d || document.body.classList.contains('menu-open')) return;
     save.dir = d;
     const nx = save.x + DIRS[d][0];
