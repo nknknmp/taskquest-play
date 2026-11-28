@@ -2,7 +2,7 @@
 // 今 入っているのは 仕組みを試すための 見本。自由に書き換えてよい。
 window.SCENARIO = {
   // 地図の形を大きく変えたら この数字を1つ増やす（前のセーブは 場所だけ最初に戻る）
-  version: 4,
+  version: 5,
 
   // 最初に立つ場所（x は左から、y は上から。0 から数える）
   start: { map: 'floor2', x: 4, y: 4, dir: 'down' },
@@ -21,7 +21,8 @@ window.SCENARIO = {
     'r': { img: 'floor_wood', solid: true },
     'w': { img: 'wall_top', solid: true },
     'W': { img: 'wall_bottom', solid: true },
-    'x': { img: 'partition', solid: true },
+    // 部屋の仕切り：細い線で つながって見える壁。edge の色を変えると 壁の色が変わる
+    'x': { edge: { fill: '#cfc5ba', line: '#7a6e76' }, solid: true },
   },
 
   // 人の見た目。style は 'short' 'long' 'bald' 'bun' 'spiky'。色は 好きに変えられる
@@ -57,22 +58,26 @@ window.SCENARIO = {
       // [絵の名前, x, y]（絵の左上のマス）
       objects: [
         ['stair_up', 8, 0],
+        // 奥の左: 洗面所
+        ['rug', 2, 3],
         ['washstand', 1, 0],
+        ['towels', 3, 0],
         ['toilet', 5, 1],
-        ['fridge', 14, 0],
-        ['sink', 17, 1],
-        ['stove', 19, 1],
+        ['plant', 6, 1],
+        // 奥の右: キッチン
+        ['kitchen_run', 14, 0],
+        // 手前の左: リビング
         ['bookshelf', 1, 6],
-        ['cabinet', 4, 6],
-        ['rug', 2, 11],
-        ['sofa', 2, 10],
-        ['lowtable', 2, 12],
-        ['lamp', 1, 9],
-        ['dresser', 17, 7],
-        ['table', 16, 10],
-        ['chair', 15, 10],
-        ['chair', 18, 10],
-        ['plant', 19, 12],
+        ['fireplace', 3, 6],
+        ['cabinet', 5, 6],
+        ['rug_big', 2, 10],
+        ['lowtable', 3, 10],
+        ['sofa_set', 2, 12],
+        ['lamp', 1, 11],
+        // 手前の右: ダイニング と 玄関
+        ['cabinet', 14, 6],
+        ['dresser', 18, 7],
+        ['dining_set', 15, 10],
         ['plant', 12, 12],
       ],
       // 踏むと 別の地図へ移る（下の赤いマット=外へ、階段=2階へ）
@@ -85,6 +90,7 @@ window.SCENARIO = {
       // A ボタンで調べられる場所
       looks: [
         { x: 14, y: 2, text: ['冷蔵庫だ。'] },
+        { x: 3, y: 8, w: 2, text: ['暖炉だ。火は ついていない。'] },
         { x: 1, y: 8, w: 2, text: ['本棚だ。'] },
       ],
       npcs: [
@@ -115,22 +121,34 @@ window.SCENARIO = {
       ],
       objects: [
         ['stair_down', 8, 2],
+        // 奥の左: 自分の部屋
+        ['rug_big', 2, 3],
         ['bed', 1, 1],
+        ['nightstand', 2, 1],
         ['desk', 3, 0],
         ['chair', 3, 2],
         ['bookshelf', 5, 0],
-        ['rug', 3, 4],
-        ['bathtub', 14, 2],
-        ['washstand', 17, 0],
+        // 奥の右: バスルーム
+        ['towels', 14, 0],
+        ['washstand', 16, 0],
         ['toilet', 19, 1],
-        ['bed', 1, 8],
-        ['bed', 2, 8],
-        ['dresser', 4, 7],
-        ['lamp', 6, 7],
+        ['rug', 16, 3],
+        ['bathtub', 18, 4],
+        // 手前の左: 主寝室
+        ['rug_big', 2, 10],
+        ['cabinet', 1, 6],
+        ['nightstand', 2, 8],
+        ['bed_double', 3, 8],
+        ['nightstand', 5, 8],
+        ['dresser', 5, 12],
         ['plant', 1, 12],
-        ['cabinet', 15, 6],
+        // 手前の右: 予備の部屋 と 廊下
+        ['cabinet', 14, 6],
+        ['desk', 16, 6],
+        ['chair', 16, 8],
+        ['nightstand', 18, 8],
         ['bed', 19, 8],
-        ['desk', 17, 6],
+        ['bookshelf', 14, 11],
         ['plant', 19, 12],
         ['plant', 8, 12],
       ],

@@ -270,6 +270,49 @@
     }
     return tile.img;
   }
+  // 部屋の仕切り。1マスずつ枠を描くと ブロックが並んで見えるので、
+  // となりの床を下に敷いて、まん中に細い帯を となりの仕切りへ つなげて描く
+  const THICK = 6;
+  function drawPartition(m, style, x, y, px, py) {
+    const at = (dx, dy) => {
+      const row = m.tiles[y + dy];
+      return (row && SC.legend[row[x + dx]]) || null;
+    };
+    // 下地：左半分は左どなり、右半分は右どなりの 床や壁
+    [[-1, 0], [1, T / 2]].forEach(([dx, off]) => {
+      const n = at(dx, 0);
+      const f = n && !n.edge && n.img !== 'mat' && frame(n.img);
+      if (f) ctx.drawImage(sheet, f[0] + off, f[1], T / 2, T, px + off, py, T / 2, T);
+    });
+    [[-1, 0], [1, T / 2]].forEach(([dx, off]) => {
+      const side = at(dx, 0);
+      const diag = at(dx, -1);
+      const f = side && side.edge && diag && !diag.edge && frame(diag.img);
+      if (f) ctx.drawImage(sheet, f[0] + off, f[1], T / 2, T / 2, px + off, py, T / 2, T / 2);
+    });
+    // 横にのびる仕切り（下のはしの壁など）は、上の半分に 上の床を敷く
+    const above = at(0, -1);
+    const af = above && !above.edge && frame(above.img);
+    if (af) ctx.drawImage(sheet, af[0], af[1], T, T / 2, px, py, T, T / 2);
+    // 仕切り同士だけを つなぐ
+    const up = !!(at(0, -1) || {}).edge;
+    const down = !!(at(0, 1) || {}).edge;
+    const left = !!(at(-1, 0) || {}).edge;
+    const right = !!(at(1, 0) || {}).edge;
+    const a = (T - THICK) / 2;
+    const b = a + THICK;
+    const bars = (grow, color) => {
+      ctx.fillStyle = color;
+      const put = (x0, y0, x1, y1) => ctx.fillRect(px + x0, py + y0, x1 - x0, y1 - y0);
+      put(a - grow, a - grow, b + grow, b + grow);
+      if (up) put(a - grow, 0, b + grow, b);
+      if (down) put(a - grow, a, b + grow, T);
+      if (left) put(0, a - grow, b, b + grow);
+      if (right) put(a, a - grow, T, b + grow);
+    };
+    bars(1, style.line);
+    bars(0, style.fill);
+  }
   function drawImage(name, x, y) {
     const f = frame(name);
     if (f) ctx.drawImage(sheet, f[0], f[1], f[2], f[3], x, y, f[2], f[3]);
@@ -306,6 +349,10 @@
       for (let x = 0; x < row.length; x++) {
         const tile = SC.legend[row[x]];
         if (!tile) continue;
+        if (tile.edge) {
+          drawPartition(m, tile.edge, x, y, x * T - cx, y * T - cy);
+          continue;
+        }
         if (!drawImage(tileImage(tile, x, y), x * T - cx, y * T - cy)) {
           ctx.fillStyle = FALLBACK[tile.img] || '#888';
           ctx.fillRect(x * T - cx, y * T - cy, T, T);
