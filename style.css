@@ -51,6 +51,16 @@ body.talking .pad-layer, body.menu-open .pad-layer { display: none; }
 #menu .task .check { width: 34px; height: 34px; flex-shrink: 0; font-size: 18px; }
 #menu .task .label { flex: 1; margin: 0 10px; font-size: 16px; word-break: break-all; }
 #menu .task small { color: #7d7690; }
+#menu .ptrow { align-items: center; }
+#menu .ptlabel { margin: 4px 8px 0 0; font-size: 14px; }
+#menu .stepper { display: inline-flex; align-items: center; margin-top: 4px; }
+#menu .stepper .step { width: 40px; height: 38px; margin: 0; padding: 0; font-size: 20px; }
+#menu .stepper b { min-width: 52px; text-align: center; font-size: 15px; }
+#menu .stepper .step:disabled { opacity: 0.35; }
+#menu .ptrow .add { margin-left: auto; }
+#menu .task .label .stepper { display: flex; margin-top: 6px; }
+#menu .task .ptchip { flex-shrink: 0; margin-right: 4px; padding: 6px 8px; font-size: 14px; font-weight: bold; }
+#menu .task .ptchip.on { background: #7c5ce0; color: #fff; }
 #menu .task.done { opacity: 0.5; }
 #menu .task .del { border: 0; background: none; font-size: 20px; padding: 4px 8px; }
 #menu .empty { padding: 16px 0; color: #7d7690; text-align: center; }

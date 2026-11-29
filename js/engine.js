@@ -72,6 +72,21 @@
     const cur = currentCase();
     return cur && (n.only === cur.id || (n.cases || []).includes(cur.id)) && SC.events[cur.id] ? cur.id : null;
   };
+  // いまの事件の 目撃者（cases の witness.who が その人の名前）。事件の相手には しない
+  const witnessCase = (n) => {
+    const cur = currentCase();
+    return cur && cur.witness && cur.witness.who === n.name && people(map()).includes(n) ? cur : null;
+  };
+  function witnessOnMap(c) {
+    return c.witness ? people(map()).find((n) => n.name === c.witness.who) : null;
+  }
+  // 目撃者の説明（2〜3言）。聞いたことは save.heard に残る
+  function tellWitness(c, w, done) {
+    save.heard = save.heard || {};
+    save.heard[c.id] = true;
+    store();
+    say(w.name + '【目撃者】', c.witness.lines, done, [w]);
+  }
   const npcAt = (x, y) => people(map()).find((n) => n.x === x && n.y === y);
   const inRect = (x, y, rx, ry, w, h) => x >= rx && x < rx + w && y >= ry && y < ry + h;
   const gateAt = (x, y) => (map().gates || []).find((g) => !save.opened[g.id] && inRect(x, y, g.x, g.y, g.w || 1, g.h || 1));
@@ -148,14 +163,31 @@
     }, TYPE_MS);
   }
 
-  function render(name, text, choices) {
+  // ---------- いま 話している人 ----------
+  // 名前から 画面の人を さがす。見つかった人は 跳ねて、頭の上に 吹き出しが出る
+  //   'ラリー' … 主人公／'2人' … いまの事件の相手 全員／'ドロシー' は 「ドロシー（受付）」にも当たる
+  //   npcs の voice: ['別の呼び名'] にも当たる。'ドロシー（無線）' や 電話の声は 画面にいないので だれも跳ねない
+  let speakers = [];
+  function speakersOf(name) {
+    if (!name) return [];
+    if (name === 'ラリー') return ['hero'];
+    const here = people(map()).filter((n) => !n.critter);
+    if (name === '2人') return here.filter((n) => eventOf(n));
+    const exact = here.filter((n) => n.name === name || (n.voice || []).includes(name));
+    return exact.length ? exact : here.filter((n) => n.name.replace(/（.*）$/, '') === name).slice(0, 1);
+  }
+  // 画面にいない声には 印をつける
+  const label = (name) => (/（無線）$/.test(name) ? '📻 ' + name : /^電話の/.test(name) ? '📞 ' + name : name);
+
+  function render(name, text, choices, who) {
+    speakers = who || speakersOf(name);
     dialog.innerHTML = '';
     const box = document.createElement('div');
     box.className = 'box';
     if (name) {
       const n = document.createElement('div');
       n.className = 'name';
-      n.textContent = name;
+      n.textContent = label(name);
       box.appendChild(n);
     }
     const p = document.createElement('p');
@@ -181,12 +213,13 @@
     finishTyping();
     talking = null;
     choosing = false;
+    speakers = [];
     dialog.classList.remove('show');
     document.body.classList.remove('talking');
   }
-  function say(name, lines, done) {
-    talking = { name, lines: [].concat(lines), i: 0, done };
-    render(name, talking.lines[0]);
+  function say(name, lines, done, who) {
+    talking = { name, lines: [].concat(lines), i: 0, done, who };
+    render(name, talking.lines[0], null, who);
   }
   function next() {
     if (!talking || choosing) return;
@@ -194,7 +227,7 @@
     if (performance.now() - shownAt < WAIT_MS) return;
     Sound.sfx('talk');
     talking.i += 1;
-    if (talking.i < talking.lines.length) return render(talking.name, talking.lines[talking.i]);
+    if (talking.i < talking.lines.length) return render(talking.name, talking.lines[talking.i], null, talking.who);
     const done = talking.done;
     close();
     if (done) done();
@@ -297,6 +330,13 @@
     step();
   }
   function runEvent(id) {
+    // はじめに 目撃者が 状況を 説明する（先に 目撃者と話していたら とばす）
+    const c = currentCase();
+    const w = c && c.id === id && !(save.heard && save.heard[id]) && witnessOnMap(c);
+    if (w) return tellWitness(c, w, () => startEvent(id));
+    startEvent(id);
+  }
+  function startEvent(id) {
     const ev = SC.events[id];
     const solved = () => {
       save.opened[id] = true;
@@ -347,6 +387,12 @@
     for (let k = 1; !n && k < 3; k++) {
       const far = npcAt(x + dx * k, y + dy * k);
       if (far && far.reach > k) n = far;
+    }
+    const wc = n && witnessCase(n);
+    if (wc) {
+      n.facing = BACK[save.dir];
+      Life.setUp(n, save.opened);
+      return tellWitness(wc, n, () => { n.life.until = performance.now() + 1200; });
     }
     const ev = n && eventOf(n);
     if (ev) {
@@ -497,6 +543,27 @@
     const sp = Chara.sprite(look, dir, walkFrame);
     ctx.drawImage(sp, x, y + T - sp.height * k, sp.width * k, sp.height * k);
   }
+  // 話している人は ぴょこぴょこ 跳ねる
+  const hop = (now) => Math.round(Math.abs(Math.sin(now / 130)) * ((3.5 * T) / 16));
+  // 頭の上の 吹き出し（点が 3つ、順に ふえる）
+  function drawBubble(cx_, y, now) {
+    const u = T / 16;
+    const box = (a, b, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(cx_ + a * u), Math.round(y + b * u), w * u, h * u); };
+    box(-7, -2, 14, 9, '#3a3446');
+    box(-6, -1, 12, 7, '#fffaf2');
+    box(-2, 7, 3, 2, '#3a3446');
+    box(-1, 6, 2, 2, '#fffaf2');
+    const dots = 1 + (Math.floor(now / 280) % 3);
+    for (let i = 0; i < dots; i++) box(-4 + i * 3, 2, 2, 2, '#7c5ce0');
+  }
+  // 目撃者の 目印（白い札に「？」）
+  function drawAsk(cx_, y) {
+    const u = T / 16;
+    const box = (a, b, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(cx_ + a * u), Math.round(y + b * u), w * u, h * u); };
+    box(-4, -1, 8, 10, '#3a3446');
+    box(-3, 0, 6, 8, '#fffaf2');
+    box(-2, 1, 4, 1, '#3a3446'); box(1, 2, 1, 2, '#3a3446'); box(-1, 4, 2, 1, '#3a3446'); box(-1, 6, 2, 1, '#3a3446'); box(-2, 2, 1, 1, '#3a3446');
+  }
   // 事件の目印（黄色い札に「！」）
   function drawNotice(cx_, y) {
     const u = T / 16;
@@ -532,14 +599,33 @@
     return size <= view ? Math.round((size - view) / 2) : Math.round(Math.max(0, Math.min(size - view, pos + T / 2 - view / 2)));
   }
 
+  let view = null; // カメラの いまの位置
   function draw(now) {
     const m = map();
     if ((m.tile || 16) !== sized) resize(); // 室内と町を 行き来した
     const p = walk ? Math.min(1, (now - walk.start) / STEP_MS) : 1;
     const hx = (walk ? walk.fx + (save.x - walk.fx) * p : save.x) * T;
     const hy = (walk ? walk.fy + (save.y - walk.fy) * p : save.y) * T;
-    const cx = camera(hx, canvas.width, m.tiles[0].length * T);
-    const cy = camera(hy, canvas.height, m.tiles.length * T);
+    // 話し手が 画面の外（や 会話の枠の下）にいるときは、その人の方へ カメラを向ける
+    let tx = camera(hx, canvas.width, m.tiles[0].length * T);
+    let ty = camera(hy, canvas.height, m.tiles.length * T);
+    const far = talking && speakers.find((s) => s !== 'hero');
+    if (far) {
+      const sx = far.x * T - tx;
+      const sy = far.y * T - ty;
+      const bottom = canvas.height - 190 / scale; // 会話の枠の ぶん
+      if (sx < T / 2 || sx > canvas.width - T * 1.5) tx = camera(far.x * T, canvas.width, m.tiles[0].length * T);
+      if (sy < T * 1.5 || sy > bottom - T) ty = camera(far.y * T, canvas.height, m.tiles.length * T);
+    }
+    if (!view || view.map !== m || view.t !== T) view = { map: m, t: T, x: tx, y: ty, sliding: false };
+    if (far) view.sliding = true;
+    if (view.sliding) {              // 話し手へ 向けるとき・戻るときだけ なめらかに
+      view.x += (tx - view.x) * 0.22;
+      view.y += (ty - view.y) * 0.22;
+      if (!far && Math.abs(tx - view.x) < 1 && Math.abs(ty - view.y) < 1) view.sliding = false;
+    } else { view.x = tx; view.y = ty; }
+    const cx = Math.round(view.x);
+    const cy = Math.round(view.y);
     ctx.fillStyle = '#16131c';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
@@ -583,17 +669,35 @@
       list.push([(q.y + 1) * T, () => {
         const px = Math.round(q.x * T) - cx;
         const py = Math.round(q.y * T) - cy;
+        const talkingNow = !!talking;
+        const mine = talkingNow && speakers.includes(n);
+        const dy = mine ? hop(now) : 0;
         if (n.critter) drawCritter(n.critter, px, py);
-        else drawChara(n.img, px, py, n.facing || n.dir || 'down', q.frame);
-        if (n.mark !== false && eventOf(n) && Math.floor(now / 450) % 3) {
-          if (n.mark === 'anger') drawAnger(px + T - (6 * T) / 16, py - (T * 10) / 16);
-          else drawNotice(px + T / 2, py - (T * 13) / 16);
+        else drawChara(n.img, px, py - dy, n.facing || n.dir || 'down', q.frame);
+        const angry = n.mark === 'anger' && eventOf(n);
+        if (mine) {
+          // 話している人：吹き出し。怒っていれば 怒りの印も 点滅
+          drawBubble(px + T / 2, py - dy - (T * (n.critter ? 6 : 15)) / 16, now);
+          if (angry && Math.floor(now / 180) % 2) drawAnger(px + T - (3 * T) / 16, py - dy - (T * 8) / 16);
+        } else if (!talkingNow && n.mark !== false && Math.floor(now / 450) % 3) {
+          if (eventOf(n)) {
+            if (angry) drawAnger(px + T - (6 * T) / 16, py - (T * 10) / 16);
+            else drawNotice(px + T / 2, py - (T * 13) / 16);
+          }
         }
+        // 目撃者の「？」（まだ 話を聞いていないとき）
+        const wc = !talkingNow && witnessCase(n);
+        if (wc && !(save.heard && save.heard[wc.id])) drawAsk(px + T / 2, py - (T * 13) / 16);
       }]);
     });
     if (m.traffic && artOf(m).sheet) Life.drawCars(m, list, ctx, artOf(m).sheet, carFrame, cx, cy);
     const pose = walk && p < 0.75 ? (step % 2 ? 1 : 3) : 0;
-    list.push([hy + T + 0.1, () => drawChara('hero', Math.round(hx) - cx, Math.round(hy) - cy, save.dir, pose)]);
+    list.push([hy + T + 0.1, () => {
+      const mine = !!talking && speakers.includes('hero');
+      const dy = mine ? hop(now) : 0;
+      drawChara('hero', Math.round(hx) - cx, Math.round(hy) - cy - dy, save.dir, pose);
+      if (mine) drawBubble(Math.round(hx) - cx + T / 2, Math.round(hy) - cy - dy - (T * 15) / 16, now);
+    }]);
     list.sort((a, b) => a[0] - b[0]).forEach((e) => e[1]());
     drawLocks(m, cx, cy);
   }
@@ -632,5 +736,5 @@
   requestAnimationFrame(loop);
 
   // 動作確認用
-  window.Game = { get save() { return save; }, get talking() { return !!talking; }, available, pressA, store, refresh: showPoints };
+  window.Game = { get save() { return save; }, get talking() { return !!talking; }, get speaking() { return speakers.map((n) => (n === 'hero' ? 'ラリー' : n.name)); }, get cam() { return view && { x: view.x, y: view.y, w: canvas.width, h: canvas.height, scale, t: T }; }, available, pressA, store, refresh: showPoints };
 })();

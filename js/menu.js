@@ -4,6 +4,8 @@
   const root = document.getElementById('menu');
   let cat = 'priority';
   let daily = false;
+  let newPt = 1;      // 追加するタスクの pt（追加するたびに 1 に戻る）
+  let editing = null; // pt を直している タスクの id
   let message = '';
 
   function el(tag, cls, text) {
@@ -51,6 +53,19 @@
     p.appendChild(el('p', '', '画像素材\nModern Interiors / Modern Exteriors\nLimeZu（limezu.itch.io）\n\nSprout Lands\nCup Nooble（cupnooble.itch.io）\n\n町の家・車・小物\nGoogle Gemini で生成した画像を加工（一部は描き足し）\n\n繁華街の植物\nドット絵世界 http://yms.main.jp'));
   }
 
+  // −　○pt　＋
+  function stepper(value, onChange) {
+    const box = el('span', 'stepper');
+    const minus = button('−', 'step', () => onChange(Tasks.clamp(value - 1)));
+    const plus = button('＋', 'step', () => onChange(Tasks.clamp(value + 1)));
+    minus.disabled = value <= 1;
+    plus.disabled = value >= Tasks.MAX_PT;
+    box.appendChild(minus);
+    box.appendChild(el('b', '', value + ' pt'));
+    box.appendChild(plus);
+    return box;
+  }
+
   function tasks() {
     const save = Game.save;
     const p = panel('タスク', top);
@@ -60,7 +75,8 @@
     input.placeholder = 'タスク名を入力';
     input.maxLength = 60;
     const submit = () => {
-      if (!Tasks.add(save, input.value, cat, daily)) return;
+      if (!Tasks.add(save, input.value, cat, daily, newPt)) return;
+      newPt = 1;
       Game.store();
       message = '';
       Sound.sfx('select');
@@ -70,17 +86,23 @@
     p.appendChild(input);
 
     const opts = el('div', 'row');
-    const toggle = (label, on, fn) => button(label, 'chip' + (on ? ' on' : ''), () => {
+    // 画面を描き直しても、打ちかけの名前は 残す
+    const redraw = (fn) => {
       const typed = input.value;
       fn();
       tasks();
       root.querySelector('input.name').value = typed;
-    });
-    opts.appendChild(toggle('優先 2pt', cat === 'priority', () => { cat = 'priority'; }));
-    opts.appendChild(toggle('他 1pt', cat === 'other', () => { cat = 'other'; }));
+    };
+    const toggle = (label, on, fn) => button(label, 'chip' + (on ? ' on' : ''), () => redraw(fn));
+    opts.appendChild(toggle('優先', cat === 'priority', () => { cat = 'priority'; }));
+    opts.appendChild(toggle('他', cat === 'other', () => { cat = 'other'; }));
     opts.appendChild(toggle('毎日くり返し', daily, () => { daily = !daily; }));
-    opts.appendChild(button('追加', 'btn add', submit));
     p.appendChild(opts);
+    const add = el('div', 'row ptrow');
+    add.appendChild(el('span', 'ptlabel', 'もらえるポイント'));
+    add.appendChild(stepper(newPt, (v) => redraw(() => { newPt = v; })));
+    add.appendChild(button('追加', 'btn add', submit));
+    p.appendChild(add);
     p.appendChild(el('div', 'msg', message));
 
     const list = el('div', 'list');
@@ -103,7 +125,10 @@
       const label = el('div', 'label');
       label.appendChild(el('div', '', t.name));
       label.appendChild(el('small', '', (t.cat === 'priority' ? '優先' : '他') + (t.daily ? '・毎日' : '') + (done ? '（今日は済）' : '')));
+      if (editing === t.id) label.appendChild(stepper(Tasks.ptOf(t), (v) => { Tasks.setPt(save, t.id, v); Game.store(); tasks(); }));
       row.appendChild(label);
+      // pt の札を押すと その場で 変えられる
+      row.appendChild(button(Tasks.ptOf(t) + 'pt', 'ptchip' + (editing === t.id ? ' on' : ''), () => { editing = editing === t.id ? null : t.id; tasks(); }));
       row.appendChild(button('×', 'del', () => {
         if (!window.confirm('「' + t.name + '」を削除しますか？')) return;
         Tasks.remove(save, t.id);
@@ -118,6 +143,7 @@
 
   function open() {
     if (Game.talking) return;
+    editing = null;
     document.body.classList.add('menu-open');
     root.classList.add('show');
     top();
