@@ -34,6 +34,7 @@
     const p = panel('メニュー');
     p.appendChild(button('📝 タスク', 'btn wide', () => { message = ''; tasks(); }));
     p.appendChild(button('📁 事件簿', 'btn wide', caseBook));
+    p.appendChild(button('✏️ メモ', 'btn wide', memos));
     p.appendChild(button(Sound.muted ? '🔇 音：オフ' : '🔊 音：オン', 'btn wide', () => { Sound.setMuted(!Sound.muted); top(); }));
     p.appendChild(button('クレジット', 'btn wide', credits));
   }
@@ -44,8 +45,51 @@
     const all = window.SCENARIO.cases || [];
     const done = all.filter((c) => Game.save.opened[c.id]);
     const now = all.find((c) => !Game.save.opened[c.id]);
-    p.appendChild(el('p', '', now ? '【いまの事件】' + now.title + '\n行き先: ' + now.place + '\n（目印は「！」か 怒りの印）' : '事件は 全部かたづいた。\n平和な町だ。……残念ながら。'));
-    p.appendChild(el('p', '', '解決 ' + done.length + ' / ' + all.length + (done.length ? '\n' + done.map((c) => '✓ ' + c.title).join('\n') : '')));
+    const calm = now && Game.save.calm > 0;
+    const unseen = now && now.found && Game.save.hunt > 0; // 無線の来ていない事件は 名前も出さない
+    p.appendChild(el('p', '', calm || unseen ? 'いまは 通報なし。\n町を 歩いていると、何か あるかもしれない。' : now ? '【いまの事件】' + now.title + '\n行き先: ' + now.place + '\n（目印は「！」か 怒りの印）' : '事件は 全部かたづいた。\n平和な町だ。……残念ながら。'));
+    p.appendChild(el('p', '', '解決 ' + done.length + ' / ' + all.length));
+    done.forEach((c) => {
+      const row = el('div', 'caserow');
+      row.appendChild(el('span', 'casename', '✓ ' + c.title));
+      row.appendChild(button('▶ もう一度', 'btn again', () => { close(); window.Game.replay(c.id); }));
+      p.appendChild(row);
+    });
+  }
+
+  // メモ: 一覧と まとめてコピー
+  function memos() {
+    const p = panel('メモ', top);
+    const all = window.Memo.list();
+    p.appendChild(button('＋ いまの場所で メモを書く', 'btn wide', () => window.Memo.open(window.Game.where(), memos)));
+    if (!all.length) {
+      p.appendChild(el('div', 'empty', 'メモは まだない。\n会話中は 右の 📝 から 書ける。'));
+      return;
+    }
+    if (window.Memo.canSend() && all.some((m) => !m.sent)) {
+      p.appendChild(button('未送信を 送る', 'btn wide', () => window.Memo.flush(memos)));
+    }
+    const msg = el('div', 'msg');
+    const area = el('textarea', 'all');
+    area.rows = 5;
+    area.readOnly = true;
+    area.value = window.Memo.asText();
+    p.appendChild(button('全部コピー', 'btn wide', () => {
+      msg.textContent = window.Memo.copy(area) ? 'コピーしました。そのまま 貼りつけてください。' : '下の文字を 長押しして コピーしてください。';
+    }));
+    p.appendChild(msg);
+    p.appendChild(area);
+    all.slice().reverse().forEach((m) => {
+      const row = el('div', 'memoitem');
+      const body = el('div', 'body', m.text);
+      body.appendChild(el('small', '', (m.sent ? '✓ 送信ずみ　' : window.Memo.canSend() ? '未送信　' : '') + window.Memo.stamp(m.at) + '　' + m.where));
+      row.appendChild(body);
+      const del = button('×', 'del', () => {
+        if (del.dataset.sure) { window.Memo.remove(m.at); memos(); } else { del.dataset.sure = '1'; del.textContent = '消す？'; }
+      });
+      row.appendChild(del);
+      p.appendChild(row);
+    });
   }
 
   function credits() {
@@ -53,21 +97,92 @@
     p.appendChild(el('p', '', '画像素材\nModern Interiors / Modern Exteriors\nLimeZu（limezu.itch.io）\n\nSprout Lands\nCup Nooble（cupnooble.itch.io）\n\n町の家・車・小物\nGoogle Gemini で生成した画像を加工（一部は描き足し）\n\n繁華街の植物\nドット絵世界 http://yms.main.jp'));
   }
 
-  // −　○pt　＋
+  // −　[数字]pt　＋ （数字は そのまま打ちこめる）。打っている途中に 画面を描き直さない
   function stepper(value, onChange) {
     const box = el('span', 'stepper');
-    const minus = button('−', 'step', () => onChange(Tasks.clamp(value - 1)));
-    const plus = button('＋', 'step', () => onChange(Tasks.clamp(value + 1)));
+    let now = value;
+    const field = el('input', 'num');
+    field.type = 'number';
+    field.inputMode = 'numeric';
+    field.min = '1';
+    field.max = String(Tasks.MAX_PT);
+    field.value = String(value);
+    const set = (v, rewrite) => {
+      now = Tasks.clamp(v);
+      if (rewrite) field.value = String(now);
+      minus.disabled = now <= 1;
+      plus.disabled = now >= Tasks.MAX_PT;
+      onChange(now);
+    };
+    const minus = button('−', 'step', () => set(now - 1, true));
+    const plus = button('＋', 'step', () => set(now + 1, true));
+    field.addEventListener('focus', () => field.select());
+    field.addEventListener('input', () => { if (field.value !== '') set(field.value, Number(field.value) > Tasks.MAX_PT); });
+    field.addEventListener('blur', () => { field.value = String(now); });
+    field.addEventListener('keydown', (e) => { if (e.key === 'Enter') field.blur(); });
     minus.disabled = value <= 1;
     plus.disabled = value >= Tasks.MAX_PT;
     box.appendChild(minus);
-    box.appendChild(el('b', '', value + ' pt'));
+    box.appendChild(field);
+    box.appendChild(el('b', '', 'pt'));
     box.appendChild(plus);
     return box;
   }
 
+  // カテゴリの 追加・名前の変更・並べ替え・削除
+  function categories() {
+    const save = Game.save;
+    const list = Tasks.cats(save);
+    const p = panel('カテゴリ', () => { message = ''; tasks(); });
+    const done = () => { Game.store(); categories(); };
+    list.forEach((c, i) => {
+      const row = el('div', 'catrow');
+      const name = el('input', 'name catname');
+      name.type = 'text';
+      name.value = c.name;
+      name.maxLength = Tasks.MAX_NAME;
+      name.addEventListener('change', () => {
+        if (Tasks.renameCat(save, c.id, name.value)) { message = ''; Game.store(); }
+        else { name.value = c.name; }
+      });
+      name.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) name.blur(); });
+      row.appendChild(name);
+      const up = button('▲', 'mini', () => { Tasks.moveCat(save, c.id, -1); done(); });
+      const down = button('▼', 'mini', () => { Tasks.moveCat(save, c.id, 1); done(); });
+      const del = button('×', 'mini del', () => {
+        const n = save.tasks.filter((t) => t.cat === c.id).length;
+        const to = list.find((x) => x.id !== c.id).name;
+        if (!window.confirm('「' + c.name + '」を削除しますか？' + (n ? '\n中のタスク ' + n + '件は「' + to + '」に移します。' : ''))) return;
+        Tasks.removeCat(save, c.id);
+        done();
+      });
+      up.disabled = i === 0;
+      down.disabled = i === list.length - 1;
+      del.disabled = list.length < 2;
+      [up, down, del].forEach((x) => row.appendChild(x));
+      p.appendChild(row);
+    });
+    const input = el('input', 'name newcat');
+    input.type = 'text';
+    input.placeholder = '新しいカテゴリの名前';
+    input.maxLength = Tasks.MAX_NAME;
+    const add = () => {
+      const c = Tasks.addCat(save, input.value);
+      if (!c) return;
+      cat = c.id;
+      Sound.sfx('select');
+      done();
+    };
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) add(); });
+    p.appendChild(input);
+    p.appendChild(button('カテゴリを追加', 'btn wide addcat', add));
+    p.appendChild(el('p', '', '名前は そのまま書きかえられます（12文字まで・同じ名前は つけられません）。'));
+  }
+
   function tasks() {
     const save = Game.save;
+    const cats = Tasks.cats(save);
+    if (!cats.some((c) => c.id === cat)) cat = cats[0].id;
     const p = panel('タスク', top);
 
     const input = el('input', 'name');
@@ -94,19 +209,22 @@
       root.querySelector('input.name').value = typed;
     };
     const toggle = (label, on, fn) => button(label, 'chip' + (on ? ' on' : ''), () => redraw(fn));
-    opts.appendChild(toggle('優先', cat === 'priority', () => { cat = 'priority'; }));
-    opts.appendChild(toggle('他', cat === 'other', () => { cat = 'other'; }));
-    opts.appendChild(toggle('毎日くり返し', daily, () => { daily = !daily; }));
+    cats.forEach((c) => opts.appendChild(toggle(c.name, cat === c.id, () => { cat = c.id; })));
+    opts.appendChild(button('✎ 編集', 'chip editcat', categories));
     p.appendChild(opts);
+    const rep = el('div', 'row');
+    rep.appendChild(toggle('毎日くり返し', daily, () => { daily = !daily; }));
+    p.appendChild(rep);
     const add = el('div', 'row ptrow');
-    add.appendChild(el('span', 'ptlabel', 'もらえるポイント'));
-    add.appendChild(stepper(newPt, (v) => redraw(() => { newPt = v; })));
+    add.appendChild(el('span', 'ptlabel', 'ポイント'));
+    add.appendChild(stepper(newPt, (v) => { newPt = v; }));
     add.appendChild(button('追加', 'btn add', submit));
     p.appendChild(add);
     p.appendChild(el('div', 'msg', message));
 
     const list = el('div', 'list');
-    const sorted = save.tasks.slice().sort((a, b) => (Tasks.isDone(a) - Tasks.isDone(b)) || ((b.cat === 'priority') - (a.cat === 'priority')));
+    const order = (t) => cats.findIndex((c) => c.id === t.cat);
+    const sorted = save.tasks.slice().sort((a, b) => (Tasks.isDone(a) - Tasks.isDone(b)) || (order(a) - order(b)));
     if (!sorted.length) list.appendChild(el('div', 'empty', 'タスクはまだありません'));
     sorted.forEach((t) => {
       const done = Tasks.isDone(t);
@@ -124,11 +242,17 @@
       row.appendChild(check);
       const label = el('div', 'label');
       label.appendChild(el('div', '', t.name));
-      label.appendChild(el('small', '', (t.cat === 'priority' ? '優先' : '他') + (t.daily ? '・毎日' : '') + (done ? '（今日は済）' : '')));
-      if (editing === t.id) label.appendChild(stepper(Tasks.ptOf(t), (v) => { Tasks.setPt(save, t.id, v); Game.store(); tasks(); }));
+      label.appendChild(el('small', '', Tasks.catName(save, t.cat) + (t.daily ? '・毎日' : '') + (done ? '（今日は済）' : '')));
+      // pt の札を押すと その場で pt と カテゴリを 変えられる
+      const chip = button(Tasks.ptOf(t) + 'pt', 'ptchip' + (editing === t.id ? ' on' : ''), () => { editing = editing === t.id ? null : t.id; tasks(); });
+      if (editing === t.id) {
+        label.appendChild(stepper(Tasks.ptOf(t), (v) => { Tasks.setPt(save, t.id, v); Game.store(); chip.textContent = v + 'pt'; }));
+        const move = el('div', 'movecat');
+        cats.forEach((c) => move.appendChild(button(c.name, 'chip' + (t.cat === c.id ? ' on' : ''), () => { Tasks.setCat(save, t.id, c.id); Game.store(); tasks(); })));
+        label.appendChild(move);
+      }
       row.appendChild(label);
-      // pt の札を押すと その場で 変えられる
-      row.appendChild(button(Tasks.ptOf(t) + 'pt', 'ptchip' + (editing === t.id ? ' on' : ''), () => { editing = editing === t.id ? null : t.id; tasks(); }));
+      row.appendChild(chip);
       row.appendChild(button('×', 'del', () => {
         if (!window.confirm('「' + t.name + '」を削除しますか？')) return;
         Tasks.remove(save, t.id);
