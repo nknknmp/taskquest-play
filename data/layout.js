@@ -83,8 +83,12 @@
       for (let x = 0; x < W; x++) if (g[y + dy][x] === 'F') g[y + dy][x] = c;
     }
   });
-  // 縦の道より 東は、建物の裏から 回りこめないように 住宅との境目を ふさぐ（通れるのは 抜け道B だけ）
-  for (let y = 27; y < 29; y++) for (let x = ROAD_X + ROAD_W; x < W; x++) if (x < 71 || x >= 74) g[y][x] = 'F';
+  // 縦の道より 東は、建物の裏から 回りこめないように 住宅との境目を ふさぐ（通れるのは 抜け道B と E だけ）
+  // [左はし, はば]。71 = 警察署の横（抜け道B）、105 = バーの横（抜け道E。柵を どかしただけ）
+  const EXITS = [[71, 3], [105, 5]];
+  const isExit = (x) => EXITS.some(([e, w]) => x >= e && x < e + w);
+  fill(105, 27, 110, 29, '.');
+  for (let y = 27; y < 29; y++) for (let x = ROAD_X + ROAD_W; x < W; x++) if (!isExit(x)) g[y][x] = 'F';
   // 抜け道A: 住宅の下の 草地を 西へ（その先は えさ屋と スタンドの間を 南へ）
   fill(23, 27, 36, 28, '.');
   // 縦の道（住宅の通り → 十字路 → 公園の通り）
@@ -99,7 +103,7 @@
   const isTree = (n) => /^(tree|dw_fir)/.test(n);
   const widthOf = (n) => { const f = window.TOWN && window.TOWN.f[n]; return f ? f[2] / 32 : 3; };
   // 抜け道と 切れ目に かかる木は 置かない（地区の中の x で）
-  const CUTS = { street: [], town: [15, 25, 34, 50, 63, 84, 94], park: [23.5, 43, 54.2] };
+  const CUTS = { street: [], town: [15, 25, 34, 50, 61, 63, 84, 94], park: [23.5, 43, 54.2] };
   const objects = [];
   Object.keys(PARTS).forEach((key) => {
     src[key].objects.forEach(([name, x, y]) => {
@@ -123,7 +127,7 @@
   }
 
   // 通れない境目は 柵を立てて 見えるようにする
-  for (let x = ROAD_X + ROAD_W; x < W; x++) if (x < 71 || x >= 74) objects.push(['fence_picket_brown', x, 27]);
+  for (let x = ROAD_X + ROAD_W; x < W; x++) if (!isExit(x)) objects.push(['fence_picket_brown', x, 27]);
 
   // ---------- 出入り口・調べる所・車・人・鍵 ----------
   const all = (field) => Object.keys(PARTS).flatMap((key) => (src[key][field] || []).map((o) => [key, o]));
@@ -144,7 +148,7 @@
   const gates = all('gates').map(([key, gt]) => move(key, gt));
   // 抜け道B は 住宅の 鍵の 東側に 出るので、同じ鍵の バーを 置く（part が違う バーは 別々に描く）
   const east = gates.find((gt) => gt.id === 'east');
-  gates.push(Object.assign({}, east, { part: 'b', x: 71, y: 28, w: 3, h: 1, mark: true }));
+  EXITS.forEach(([x, w], i) => gates.push(Object.assign({}, east, { part: 'exit' + i, x, y: 28, w, h: 1, mark: true })));
 
   S.maps.town = { bgm: 'outside', tile: 32, tiles: g.map((row) => row.join('')), objects, warps, looks, traffic, npcs, gates };
   delete S.maps.street;
@@ -157,6 +161,13 @@
     (m.warps || []).forEach((w) => {
       const part = OLD[w.to];
       if (part) Object.assign(w, { to: 'town', tx: toX(part, w.tx), ty: toY(part, w.ty) });
+    });
+  });
+  // 室内の 出入り口（下の壁の 'm'）には、すぐ内側の床に 玄関マットを 敷く
+  Object.values(S.maps).forEach((m) => {
+    (m.tiles || []).forEach((row, y) => {
+      const x = row.indexOf('m');
+      if (x >= 0 && y > 0) m.objects = (m.objects || []).concat([['doormat', x, y - 1]]);
     });
   });
   S.town = { toX, toY }; // テスト用

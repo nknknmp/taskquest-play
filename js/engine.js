@@ -43,7 +43,8 @@
       if (raw.v !== SC.version || !SC.maps[save.map]) Object.assign(save, { v: SC.version, map: SC.start.map, x: SC.start.x, y: SC.start.y });
     }
   } catch (e) { /* こわれていたら 最初から */ }
-  const store = () => storage.set(JSON.stringify(save));
+  let replaying = false; // 事件簿からの 見返し中（現場を 再現している。この間は 保存しない）
+  const store = () => { if (!replaying) storage.set(JSON.stringify(save)); };
 
   // 使えるポイント = TaskLog の合計 + ゲーム内のタスクでためた分 − 使った分
   const available = () => Math.max(0, Points.total + save.earned - save.spent);
@@ -101,6 +102,8 @@
       const now = currentCase();
       return !!save.opened[n.since] && !(n.until && (save.opened[n.until] || (now && now.id === n.until)));
     }
+    // away: '事件名' の人は その事件の間だけ 席を外す
+    if (n.away) { const now = currentCase(); if (now && now.id === n.away) return false; }
     if (!n.only) return true;
     const cur = currentCase();
     return (cur && cur.id === n.only) || (!!n.stay && !!save.opened[n.only]);
@@ -109,7 +112,8 @@
   // この人に話しかけると 始まる事件（いまの事件の 相手でなければ null）
   const eventOf = (n) => {
     const cur = currentCase();
-    return cur && (n.only === cur.id || (n.cases || []).includes(cur.id)) && SC.events[cur.id] ? cur.id : null;
+    // bystander: true の人は その場に いるだけ（話しかけても 事件は 始まらず、ふだんの talk を話す）
+    return cur && !n.bystander && (n.only === cur.id || (n.cases || []).includes(cur.id)) && SC.events[cur.id] ? cur.id : null;
   };
   // いまの事件の 目撃者（cases の witness.who が その人の名前）。事件の相手には しない
   const witnessCase = (n) => {
@@ -209,14 +213,13 @@
   let lineAt = 0;        // その せりふが 出はじめた時刻
   let manyTalk = false;  // 2人以上が 話す場面（吹き出しを出すのは そのときだけ）
   function speakersOf(name) {
-    if (!name || replaying) return [];
+    if (!name) return [];
     if (name === 'ラリー') return ['hero'];
     const here = people(map()).filter((n) => !n.critter);
     if (name === '2人') return here.filter((n) => eventOf(n));
     const exact = here.filter((n) => n.name === name || (n.voice || []).includes(name));
     return exact.length ? exact : here.filter((n) => n.name.replace(/（.*）$/, '') === name).slice(0, 1);
   }
-  let replaying = false; // 事件簿からの 見返し中（画面の人は 動かさない）
   let scene = '';        // メモに 自動で付ける「何の場面か」
   const caseTitle = (id) => ((SC.cases || []).find((c) => c.id === id) || {}).title || id;
   // いまいる場所（地図の名前と マス）と 進み具合
@@ -425,25 +428,74 @@
     }, many);
   }
 
-  // 事件簿の「もう一度見る」：解決した事件の 会話を はじめから。ほかの選択肢も 選べる。セーブは 変わらない
+  // 事件簿の「もう一度見る」：現場へ 移って、そのときの人が いる状態で 再現する（動き・吹き出し・跳ね方も 同じ）。
+  // ほかの選択肢も 選べる。終わると 元の場所に戻る。見返し中は 保存しないので、セーブは 変わらない
+  function resetPeople() {
+    Object.values(SC.maps).forEach((m) => (m.npcs || []).forEach((n) => {
+      if (!n.born) n.born = { x: n.home ? n.home.x : n.x, y: n.home ? n.home.y : n.y };
+      Object.assign(n, n.born);
+      delete n.life;
+      delete n.home;
+      n.facing = null;
+    }));
+  }
+  // その事件の相手の いる地図と、話しかける 立ち位置
+  function stageOf(id) {
+    for (const [key, m] of Object.entries(SC.maps)) {
+      save.map = key;
+      const n = people(m).find((p) => !p.critter && eventOf(p) === id);
+      if (!n) continue;
+      Life.setUp(n, save.opened);
+      for (const [dir, dx, dy] of [['up', 0, 1], ['left', 1, 0], ['right', -1, 0], ['down', 0, -1]]) {
+        for (let k = 1; k <= (n.reach || 1); k++) {
+          if (passable(n.x + dx * k, n.y + dy * k) && !warpAt(n.x + dx * k, n.y + dy * k)) return { key, x: n.x + dx * k, y: n.y + dy * k, dir, n };
+        }
+      }
+    }
+    return null;
+  }
   function replay(id) {
     const c = (SC.cases || []).find((x) => x.id === id);
     const ev = SC.events[id];
     if (!c || !ev || talking || walk) return;
+    const keep = { map: save.map, x: save.x, y: save.y, dir: save.dir, opened: save.opened, calm: save.calm, hunt: save.hunt };
     replaying = true;
-    scene = '見返し「' + c.title + '」';
-    const end = () => say('', '（見返しは ここまで）', () => { replaying = false; });
+    // この事件が 起きていたときの 進み具合（前の事件までは 解決ずみ）
+    const order = SC.cases.map((x) => x.id);
+    save.opened = Object.fromEntries(Object.entries(keep.opened).filter(([k]) => order.indexOf(k) < 0 || order.indexOf(k) < order.indexOf(id)));
+    order.slice(0, order.indexOf(id)).forEach((k) => { save.opened[k] = true; });
+    save.calm = 0;
+    save.hunt = 0;
+    resetPeople();
+    const stage = stageOf(id);
+    if (stage) Object.assign(save, { map: stage.key, x: stage.x, y: stage.y, dir: stage.dir });
+    else save.map = keep.map;
+    if (stage && stage.n.mark !== 'anger') stage.n.facing = BACK[stage.dir];
+    const back = () => {
+      Object.assign(save, keep);
+      replaying = false;
+      resetPeople();
+      scene = '';
+    };
+    const end = () => say('', '（見返しは ここまで。元の場所に 戻ります）', back);
+    const many = isCrowd(ev);
     const body = () => {
-      if (!ev.choices) return play(ev.lines.concat(ev.end || []), end);
+      scene = '見返し「' + c.title + '」';
+      if (!ev.choices) return play(ev.lines.concat(ev.end || []), end, many);
       play(ev.lines, () => {
         choosing = true;
-        render('', ev.ask, ev.choices.map((ch) => [ch.label, () => { close(); play(ch.lines.concat(ev.end || []), end); }]));
+        render('', ev.ask, ev.choices.map((ch) => [ch.label, () => { close(); play(ch.lines.concat(ev.end || []), end, many); }]));
         talking = { lines: [], i: 0 };
-      });
+      }, many);
     };
+    scene = '見返し「' + c.title + '」';
     // 目撃者の話は、遊んだときに 聞いていた場合だけ
-    const heard = c.witness && save.heard && save.heard[id];
-    say('', '【見返し】' + c.title + '\n場所: ' + c.place, () => (heard ? say(c.witness.who + '【目撃者】', c.witness.lines, body) : body()));
+    const witness = () => {
+      const w = c.witness && save.heard && save.heard[id] && people(map()).find((n) => n.name === c.witness.who);
+      if (c.witness && save.heard && save.heard[id]) return say(c.witness.who + '【目撃者】', c.witness.lines, body, w ? [w] : []);
+      body();
+    };
+    say('', '【見返し】' + c.title + '\n場所: ' + c.place, () => say('ドロシー（無線）', c.radio, witness));
   }
 
   // 警察署の ロッカー：制帽を かぶる／ぬぐ
@@ -607,7 +659,7 @@
     }
     return null;
   }
-  const tileImage = (tile, x, y) => (tile.mix && pick(tile.mix, x, y, 100)) || (tile.alt && (x + y) % 2 ? tile.alt : tile.odd && x % 2 ? tile.odd : tile.img);
+  const tileImage = (tile, x, y) => (tile.mix && pick(tile.mix, x, y, 100)) || (tile.alt && (x + y) % 2 ? tile.alt : tile.odd && x % 2 ? tile.odd : tile.oddY && y % 2 ? tile.oddY : tile.img);
   // 部屋の仕切り。1マスずつ枠を描くと ブロックが並んで見えるので、
   // 全面を同じ色でぬり、線は 仕切りではないマスと接する辺にだけ引く
   function drawPartition(m, style, x, y, px, py) {
@@ -806,16 +858,15 @@
         const dy = angryNow ? hop(now) : 0;
         if (n.critter) drawCritter(n.critter, px, py);
         else drawChara(n.img, px, py - dy, n.facing || n.dir || 'down', q.frame);
-        const angry = n.mark === 'anger' && eventOf(n);
+        const angry = n.mark === 'anger' && (eventOf(n) || n.bystander);
         if (mine) {
           // 話している人：吹き出し。怒っている せりふなら 跳ねて、怒りの印も 点滅
           if (manyTalk) drawBubble(px + T / 2, py - dy - (T * (n.critter ? 6 : 15)) / 16, now);
           if (angryNow) drawAnger(px + T - (3 * T) / 16, py - dy - (T * 8) / 16);
         } else if (!talkingNow && n.mark !== false) {
-          if (eventOf(n)) {
-            if (angry) drawAnger(px + T - (6 * T) / 16, py - (T * 10) / 16);
-            else drawNotice(px + T / 2, py - (T * 13) / 16);
-          }
+          // 怒りの印は 事件の相手と その場の怒っている人。「！」は 事件の相手だけ
+          if (angry) drawAnger(px + T - (6 * T) / 16, py - (T * 10) / 16);
+          else if (eventOf(n)) drawNotice(px + T / 2, py - (T * 13) / 16);
         }
         // 目撃者の「？」（まだ 話を聞いていないとき）
         const wc = !talkingNow && witnessCase(n);

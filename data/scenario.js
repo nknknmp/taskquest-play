@@ -35,17 +35,17 @@ window.SCENARIO = {
     'P': { img: 'plaza', odd: 'plaza_plain' },
     // 林（通れない。木は data/layout.js が 並べる）
     'F': { img: 'grass', solid: true },
-    // 縦の道の 歩道と まん中の線（alt: たてに 交互）
-    '1': { img: 'walk_v1', alt: 'walk_v1_plain' },
-    '2': { img: 'walk_v2', alt: 'walk_v2_plain' },
-    '3': { img: 'walk_v3', alt: 'walk_v3_plain' },
-    '4': { img: 'walk_v4', alt: 'walk_v4_plain' },
+    // 縦の道の 歩道と まん中の線（oddY: たてに 交互。横の2枚の 区切り線が そろう）
+    '1': { img: 'walk_v1', oddY: 'walk_v1_plain' },
+    '2': { img: 'walk_v2', oddY: 'walk_v2_plain' },
+    '3': { img: 'walk_v3', oddY: 'walk_v3_plain' },
+    '4': { img: 'walk_v4', oddY: 'walk_v4_plain' },
     '|': { img: 'road_line_v' },
     'f': { img: 'floor_wood' },
     'k': { img: 'dn_floor', alt: 'dn_floor_b' }, // ダイナーの 黒白の市松（alt: たて横 交互に もう1枚）
     'c': { img: 'ch_carpet' },         // 教会の 赤いじゅうたん
     't': { img: 'sidewalk' },
-    'm': { img: 'mat' },
+    'm': { img: 'door_exit' }, // 下の壁の 出入り口（マットは layout.js が 内側の床に 敷く）
     // 階段の 手すりの下（通れない床）
     'r': { img: 'floor_wood', solid: true },
     'w': { img: 'wall_top', solid: true },
@@ -64,7 +64,7 @@ window.SCENARIO = {
     ray: { skin: '#f3cfae', hair: '#35302c', style: 'spiky', outfit: '#b8483c', pants: '#3a4258' },
     jenny: { skin: '#fbdcc4', hair: '#c8782c', style: 'long', outfit: '#d05050', pants: '#4a4a5a', extra: 'apron' },
     oscar: { skin: '#f0c8a8', hair: '#6a4a30', style: 'short', outfit: '#e8e4d8', pants: '#4a5060', extra: 'glasses' },
-    potter: { skin: '#fbe3cf', hair: '#d0ccc8', style: 'bun', outfit: '#7aa8a0', pants: '#6a5a70', extra: 'glasses' },
+    potter: { skin: '#fbe3cf', hair: '#d0ccc8', style: 'bob', outfit: '#7aa8a0', pants: '#6a5a70', extra: 'glasses' },
     betty: { skin: '#fbdcc4', hair: '#d8584c', style: 'bun', outfit: '#f09aa8', pants: '#8a5060', extra: 'apron' },
     sal: { skin: '#e8b890', hair: '#2a262a', style: 'short', outfit: '#f0f0ee', pants: '#5a5a66', extra: 'cap', extraColor: '#f2f0ea' },
     joe: { skin: '#f0c8a8', hair: '#5a4a38', style: 'short', outfit: '#8a5a3a', pants: '#3a4a6a', extra: 'cap', extraColor: '#3a6a58' },
@@ -75,27 +75,31 @@ window.SCENARIO = {
     // 目撃者
     norm: { skin: '#f0c8a8', hair: '#a89c90', style: 'short', outfit: '#7a6a9a', pants: '#4a4a5a', extra: 'cap', extraColor: '#5a6a7a' },
     baker: { skin: '#e8b890', hair: '#5a3a20', style: 'short', outfit: '#f4efe0', pants: '#8a6a4a', extra: 'apron' },
-    shopper: { skin: '#c89070', hair: '#241c18', style: 'bun', outfit: '#e0884a', pants: '#4a5a7a' },
-    gardener: { skin: '#fbe3cf', hair: '#d8d4ce', style: 'bun', outfit: '#8ab070', pants: '#7a6a58', extra: 'hat' },
+    shopper: { skin: '#c89070', hair: '#241c18', style: 'long', outfit: '#e0884a', pants: '#4a5a7a' },
+    gardener: { skin: '#fbe3cf', hair: '#d8d4ce', style: 'short', outfit: '#8ab070', pants: '#7a6a58', extra: 'hat' },
     mom: { skin: '#fbdcc4', hair: '#b8803c', style: 'long', outfit: '#78b8b0', pants: '#4a4a6a' },
     walker: { skin: '#a8705a', hair: '#201a18', style: 'spiky', outfit: '#d8d060', pants: '#44506a' },
     postman: { skin: '#f3cfae', hair: '#6a4a30', style: 'short', outfit: '#6a90c8', pants: '#30385a', extra: 'cap', extraColor: '#30385a' },
     across: { skin: '#fbe3cf', hair: '#8a3c2c', style: 'long', outfit: '#d86878', pants: '#5a5868', extra: 'glasses' },
-    clerk: { skin: '#e8b890', hair: '#3a2a22', style: 'bun', outfit: '#5a6478', pants: '#3a3e4c', extra: 'glasses' },
+    clerk: { skin: '#e8b890', hair: '#3a2a22', style: 'long', outfit: '#5a6478', pants: '#3a3e4c', extra: 'glasses' },
     // 事件の 登場人物
     bookman: { skin: '#f3cfae', hair: '#3a2c24', style: 'spiky', outfit: '#6a6a74', pants: '#3a3a48', extra: 'glasses' },
     rabbitgirl: { skin: '#fbdcc4', hair: '#d89a44', style: 'twin', outfit: '#f0b0c0', pants: '#7a6aa0' },
     bigman: { skin: '#e8a880', hair: '#2e241e', style: 'spiky', outfit: '#5a7a9a', pants: '#3a3a44', extra: 'beard', extraColor: '#2e241e' },
     // エディ: 3つの事件と そのあとに出る。顔と髪は どの服でも 同じ（bookman・defendant）
-    finch: { skin: '#fbe3cf', hair: '#b0682c', style: 'bun', outfit: '#d8c060', pants: '#6a5a8a' },
+    finch: { skin: '#fbe3cf', hair: '#b0682c', style: 'long', outfit: '#d8c060', pants: '#6a5a8a' },
     boyd: { skin: '#c89070', hair: '#1e1a18', style: 'short', outfit: '#5a9a8a', pants: '#4a4a5a', extra: 'glasses' },
     dogowner: { skin: '#e8b890', hair: '#5a3a28', style: 'long', outfit: '#9a6ab0', pants: '#4a4a6a' },
     deacon: { skin: '#f3d0b0', hair: '#c8c4be', style: 'short', outfit: '#5a4a6a', pants: '#32303c', extra: 'glasses' },
     ballboy: { skin: '#e8b890', hair: '#4a3020', style: 'short', outfit: '#d84a3a', pants: '#4a5a8a', extra: 'cap', extraColor: '#2f5aa8' },
     ballgirl: { skin: '#fbe3cf', hair: '#2a2024', style: 'twin', outfit: '#6ab0d8', pants: '#5a5a6a' },
     lemonkid: { skin: '#fbdcc4', hair: '#e0a850', style: 'short', outfit: '#f0d050', pants: '#6a8a4a' },
+    // 教室の 生徒
+    kid_a: { skin: '#fbe3cf', hair: '#c8782c', style: 'short', outfit: '#8a6ab0', pants: '#4a5a6a' },
+    kid_b: { skin: '#a8705a', hair: '#201a18', style: 'twin', outfit: '#e8884a', pants: '#4a4a6a' },
+    kid_c: { skin: '#f0c8a8', hair: '#3a2820', style: 'spiky', outfit: '#d8d4c8', pants: '#5a6a8a' },
     pupil: { skin: '#c89070', hair: '#221c1a', style: 'spiky', outfit: '#58a868', pants: '#4a4a6a' },
-    teacher: { skin: '#fbe3cf', hair: '#6a4430', style: 'bun', outfit: '#b06a5a', pants: '#4a4658', extra: 'glasses' },
+    teacher: { skin: '#fbe3cf', hair: '#6a4430', style: 'bob', outfit: '#b06a5a', pants: '#4a4658', extra: 'glasses' },
     judge: { skin: '#a8705a', hair: '#c8c4c0', style: 'short', outfit: '#2a2830', pants: '#222028', extra: 'glasses' },
     defendant: { skin: '#f3cfae', hair: '#3a2c24', style: 'spiky', outfit: '#f2f0ea', pants: '#3a3a48', extra: 'glasses' },
     lawyer: { skin: '#f3cfae', hair: '#4a3428', style: 'short', outfit: '#56606e', pants: '#40485a' },
@@ -106,7 +110,7 @@ window.SCENARIO = {
     walt: { skin: '#fbe3cf', hair: '#2e2a30', style: 'spiky', outfit: '#eceef2', pants: '#6a6a78', extra: 'glasses' },
     buddy: { skin: '#e8b898', hair: '#8a7a68', style: 'spiky', outfit: '#9a8a6a', pants: '#5a5248', extra: 'beard', extraColor: '#8a7a68' },
     // マーサ（緑の家）。植え込みの世話が 日課。世話好きで 少し心配性
-    martha: { skin: '#fbe3cf', hair: '#9a8a84', style: 'bun', outfit: '#b8a0c8', pants: '#8a7a68', extra: 'apron' },
+    martha: { skin: '#fbe3cf', hair: '#9a8a84', style: 'bob', outfit: '#b8a0c8', pants: '#8a7a68', extra: 'apron' },
     // テオ（れんがの家）。黄色の家の 友だちに 借りた漫画を 返したい。返すのが 2週間 遅れている
     teo: { skin: '#f3cfae', hair: '#6b4a2f', style: 'spiky', outfit: '#9ccf8f', pants: '#6a7a4a' },
   },
@@ -147,15 +151,15 @@ window.SCENARIO = {
     { id: 'book', title: '同じ本を 持った男', place: '警察署の 受付の前',
       radio: 'マギーが 駐車違反の人を 署に連れてきたわ。持ち物の確認、お願いね。',
       witness: { who: 'ドロシー（受付）', lines: ['あの人、消火栓の前に 車を止めたのよ。', 'マギーが 何度言っても、「この章だけ」って 車を動かさなかったの。', 'それで、署まで 来てもらったのよ。'] } },
-    { id: 'newspaper', title: '消えた 日曜版', place: '教会の中',
-      radio: '教会の助祭さんから 電話。牧師さまの 日曜版が 盗まれたんですって。',
-      witness: { who: 'クララ（聖歌隊）', lines: ['助祭さま、朝から 日曜版を 探しているの。', '牧師さま、クロスワードを 楽しみにしてるのに。'] } },
+    { id: 'newspaper', title: '消えた 日曜日の新聞', place: '教会の中',
+      radio: '教会の助祭さんから 電話。牧師さまの 日曜日の新聞が 盗まれたんですって。',
+      witness: { who: 'クララ（聖歌隊）', lines: ['助祭さま、朝から 新聞を 探しているの。', '日曜日の新聞は 分厚くて、大きなクロスワードが 付いてるでしょ。', '牧師さま、毎週 それを 楽しみにしてるのに。'] } },
     { id: 'pupil', title: '犯人は 僕じゃないです', place: '小学校の 教室（公園の通り）',
       radio: '今日は 小学校の 安全教室の日よ。忘れてないわよね？',
-      witness: { who: 'ベル先生', lines: ['今日は 安全教室です。', 'あの子は お巡りさんを見ると、いつも 同じことを するんですよ。'] } },
-    { id: 'where', title: 'ここは どこだ', place: 'メインストリートの 教会のうら',
-      radio: 'ダイナーの前で「食い逃げだ！」って 叫んでる人がいるって通報！ パイを持った人が 教会のほうへ 走ったそうよ。',
-      witness: { who: '花の手入れをする人', lines: ['ダイナーのほうから、男の人が 走ってきて、', '教会のうらへ 回りこんでいったわ。', '片手に パイの箱、もう片方の手には 本を持ってたわよ。'] } },
+      witness: { who: 'ベル先生', lines: ['今日は 安全教室です。', 'ひとり、お巡りさんを見ると 犯人のまねをして みんなを笑わせる子が いるんですよ。'] } },
+    { id: 'where', title: 'ここは どこだ', place: 'ダイナー（まず 現場の人に 話を聞く）',
+      radio: 'ダイナーから 通報！ 食い逃げ騒ぎですって。行って、話を 聞いてきて。',
+      witness: { who: '叫んでいたお客さん', lines: ['お巡りさん、食い逃げだ！', 'パイの箱を持った男が、金も払わずに 飛び出していったんだ。', '西のほうへ走って、教会のうらに 回りこむのが 見えたぞ！'] } },
     { id: 'shirt', title: '反省なしの Tシャツ', place: '裁判所の中（公園の通り）',
       radio: '今日は 裁判所で 証人の日よ。遅れないでね。',
       witness: { who: '書記官', lines: ['今日は、駐車違反を ためた人の 裁判です。', '切符が 何枚も あるそうですよ。', 'お巡りさんには、証人として 出てもらいます。'] } },
@@ -396,12 +400,13 @@ window.SCENARIO = {
 
     newspaper: {
       lines: [
-        ['助祭さん', 'お巡りさん、牧師さまの 日曜版が 盗まれたんです。'],
+        ['助祭さん', 'お巡りさん、日曜日の新聞が 盗まれたんです。'],
+        ['助祭さん', '分厚くて、クロスワードの 載ってるやつです。牧師さまが 毎週 楽しみにしていて。'],
         ['ラリー', '（心の声）まず 疑ってみる。通報した本人が 持っていることもある。'],
         ['助祭さん', '……なんで そんな目で見るんです。'],
         ['ラリー', '……いや、失礼。最後に 見たのは どこです？'],
         ['助祭さん', '祭壇の横です。そこで 花を いけていて……あっ。'],
-        ['', '（花びんの下に、ぬれた日曜版が 敷いてあった。）'],
+        ['', '（花びんの下に、ぬれた新聞が 敷いてあった。）'],
         ['助祭さん', '……この件は、牧師さまには ご内密に。'],
         ['ラリー', 'ええ。事件は 解決です。'],
       ],
@@ -409,10 +414,11 @@ window.SCENARIO = {
     pupil: {
       lines: [
         ['ラリー', 'こんにちは。今日は 安全の話をしに来た。'],
-        ['', '（1人の男の子が、いきなり 両手を上げた。）'],
-        ['男の子', '犯人は 僕じゃないです！'],
-        ['', '（教室が どっと笑う。）'],
-        ['ラリー', '（笑顔のまま、小声で）……それ、毎回 言うよな。'],
+        ['', '（ラリーが 前に立つと、男の子が 待ってましたと 両手を上げた。）'],
+        ['男の子', '待ってください！ 犯人は 僕じゃないです！'],
+        ['', '（教室が どっと笑う。男の子は 得意そうだ。）'],
+        ['ラリー', '（笑顔のまま、小声で）……それ、会うたびに やるよな。'],
+        ['男の子', 'だって、これやると みんな 笑うんだもん。'],
         ['男の子', 'じゃあ 質問！ お巡りさんは、すごい事件 解決したことある？'],
         ['ラリー', '…………。'],
         ['男の子', 'ある？'],
@@ -828,7 +834,13 @@ window.SCENARIO = {
         { img: 'norm', x: 54, y: 17, dir: 'right', name: 'バーの常連のノーム', only: 'fishfight', mark: false },
         { img: 'baker', x: 52, y: 16, dir: 'right', name: '配達中のパン屋', only: 'rabbit', mark: false },
         { img: 'shopper', x: 81, y: 18, dir: 'right', name: '買い物帰りの人', only: 'bigman', mark: false },
-        { img: 'gardener', x: 5, y: 15, dir: 'up', name: '花の手入れをする人', only: 'where', mark: false },
+        { img: 'gardener', x: 5, y: 15, dir: 'up', name: '花の手入れをする人', only: 'where', bystander: true, mark: false,
+          talk: ['さっき、パイの箱を持った人が、教会のうらへ 回っていったわよ。'] },
+        // 食い逃げ騒ぎの間は、料理人も 表に出てきて 怒っている
+        { img: 'sal', x: 18, y: 16, dir: 'down', name: 'サル（料理人）', only: 'where', bystander: true, mark: 'anger',
+          talk: [['俺が 焼いたパイだぞ！', '丸ごと1つ 持っていきやがった！']] },
+        { img: 'walker', x: 22, y: 16, dir: 'left', name: '叫んでいたお客さん', only: 'where', bystander: true, mark: false,
+          talk: [['パイを持った男は、西のほう、教会のうらへ 行ったぞ！']] },
         { img: 'rabbitgirl', x: 54, y: 16, dir: 'down', name: 'ウサギを抱いた女の子', only: 'rabbit' },
         { img: 'rabbitgirl', critter: 'rabbit', x: 55, y: 16, name: 'ウサギ', only: 'rabbit', mark: false },
         { img: 'bigman', x: 83, y: 18, dir: 'right', name: '大男', only: 'bigman', mark: 'anger' },
@@ -904,8 +916,11 @@ window.SCENARIO = {
         { x: 3, y: 9, w: 2, text: ['ボックス席。', '張り込みに ぴったりだ。張り込む相手が いないけど。'] },
       ],
       npcs: [
+        // 食い逃げ騒ぎの間の ベティ
+        { img: 'betty', x: 4, y: 3, dir: 'down', name: 'ベティ（ダイナー）', reach: 3, only: 'where', bystander: true, mark: false,
+          talk: [['ああ、ラリー。パイを渡した お客さんが、そのまま 出ていっちゃったの。', 'いつも ここで 本を読んでる人よ。悪い人には 見えないんだけどねえ。'], ['サルったら、エプロンのまま 表に 飛び出していったわ。']] },
         {
-          img: 'betty', x: 4, y: 3, dir: 'down', name: 'ベティ（ダイナー）', reach: 3,
+          img: 'betty', x: 4, y: 3, dir: 'down', name: 'ベティ（ダイナー）', reach: 3, away: 'where',
           after: [{ gate: 'where', talk: [
             ['エディね、あれから パイを頼む前に、財布を カウンターに置くようになったの。', 'そのまま置いて帰るから、今度は 私が 追いかけてるのよ。'],
             ['いらっしゃい。コーヒーでいい？', '署の人はね、報告書を 書きに来た日ほど、おかわりが 増えるのよ。'],
@@ -926,12 +941,15 @@ window.SCENARIO = {
             ['あの本、読み終わりました？', 'まだなら、2巻の話は しないでおきます。'],
           ] },
         {
-          img: 'sal', x: 8, y: 3, dir: 'down', name: 'サル（料理人）',
+          img: 'sal', x: 8, y: 3, dir: 'down', name: 'サル（料理人）', away: 'where',
           route: [{ x: 8, y: 3, wait: 5000, face: 'up' }, { x: 12, y: 3, wait: 3000, face: 'up' }],
           talk: [['パイが焼けるまで 話しかけないでくれ。'], ['卵が 足りないんだ。', 'スーパーの特売で 全部 持っていかれた。']],
         },
+        // 食い逃げ騒ぎの間は、ジョーも 席を立って 出入り口から 外を 見ている
+        { img: 'joe', x: 12, y: 12, dir: 'down', name: 'ジョー（トラック運転手）', only: 'where', bystander: true, mark: false,
+          talk: [['すごい声だったな。コーヒーを こぼしちまったよ。', 'みんな 表に 出ていったぞ。']] },
         {
-          img: 'joe', x: 12, y: 9, dir: 'right', name: 'ジョー（トラック運転手）',
+          img: 'joe', x: 12, y: 9, dir: 'right', name: 'ジョー（トラック運転手）', away: 'where',
           talk: [['この町は 静かで いいな。', '静かすぎて、眠くなるが。'], ['夜中に 国道を走ってると、', 'たまに 妙な物を 見るんだ。']],
         },
       ],
@@ -1148,6 +1166,13 @@ window.SCENARIO = {
       npcs: [
         { img: 'teacher', x: 12, y: 3, dir: 'down', name: 'ベル先生',
           talk: [['あら、お巡りさん。', '子どもたちは 事件の話が 大好きなんですよ。'], ['廊下は 走らないでくださいね。', '大人もです。']] },
+        { img: 'kid_a', x: 3, y: 7, dir: 'up', name: '生徒', talk: [['先生、トイレ 行っていいですか。……あ、お巡りさんだった。']] },
+        { img: 'ballgirl', x: 6, y: 7, dir: 'up', name: '生徒', talk: [['パトカーの サイレン、鳴らしたこと ある？']] },
+        { img: 'ballboy', x: 14, y: 7, dir: 'up', name: '生徒', talk: [['僕の お父さんは、スピード違反で つかまったことが あるよ。', 'これは 内緒ね。']] },
+        { img: 'kid_b', x: 17, y: 7, dir: 'up', name: '生徒', talk: [['お巡りさんって、ドーナツ 食べるの？']] },
+        { img: 'rabbitgirl', x: 3, y: 10, dir: 'up', name: '生徒', talk: [['道を渡る時は、手を上げるんだよ。知ってた？']] },
+        { img: 'lemonkid', x: 14, y: 10, dir: 'up', name: '生徒', talk: [['安全教室の後は、給食なの。', '早く終わると いいな。']] },
+        { img: 'kid_c', x: 17, y: 10, dir: 'up', name: '生徒', talk: [['手錠、さわっても いい？']] },
         { img: 'pupil', x: 8, y: 7, dir: 'down', name: '男の子', only: 'pupil', stay: true,
           talk: [['お巡りさん、魚の事件の つづきは？', 'だれも つかまらなかったの？']] },
       ],
