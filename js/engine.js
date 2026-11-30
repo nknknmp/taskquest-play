@@ -422,7 +422,18 @@
     lines.forEach(([name]) => speakersOf(name).forEach((s) => who.add(s)));
     return who.size >= 2;
   }
+  // cases の stand: { map, x, y, dir, dy } … その事件の間 主人公が立つ場所（裁判の証言台）。dy は 絵を下へ ずらす量
+  let standing = null;
+  function takeStand(c) {
+    if (!c || !c.stand) return;
+    standing = c.stand;
+    Object.assign(save, { map: standing.map, x: standing.x, y: standing.y, dir: standing.dir });
+    const dark = document.getElementById('fade');
+    dark.classList.add('on');
+    setTimeout(() => dark.classList.remove('on'), 350);
+  }
   function startEvent(id) {
+    takeStand(caseOf(id));
     scene = '事件「' + caseTitle(id) + '」';
     const ev = SC.events[id];
     const many = isCrowd(ev);
@@ -437,6 +448,7 @@
       const next = nextCase();
       if (c.paper) {           // 書類が たまる。出すまで 帰れない
         save.rest = true;
+        save.late = true;      // 書類のあった日は 寝るまで 夜
         save.paper = id;
         store();
         return say('マギー（無線）', c.paper.radio);
@@ -495,7 +507,7 @@
     const c = (SC.cases || []).find((x) => x.id === id);
     const ev = SC.events[id];
     if (!c || !ev || talking || walk) return;
-    const keep = { map: save.map, x: save.x, y: save.y, dir: save.dir, opened: save.opened, calm: save.calm, hunt: save.hunt, rest: save.rest, paper: save.paper };
+    const keep = { map: save.map, x: save.x, y: save.y, dir: save.dir, opened: save.opened, calm: save.calm, hunt: save.hunt, rest: save.rest, paper: save.paper, late: save.late };
     replaying = true;
     // この事件が 起きていたときの 進み具合（前の事件までは 解決ずみ）
     const order = SC.cases.map((x) => x.id);
@@ -505,6 +517,7 @@
     save.hunt = 0;
     save.rest = false;
     save.paper = null;
+    save.late = false;
     resetPeople();
     const stage = stageOf(id);
     if (stage) Object.assign(save, { map: stage.key, x: stage.x, y: stage.y, dir: stage.dir });
@@ -512,6 +525,7 @@
     if (stage && stage.n.mark !== 'anger') stage.n.facing = BACK[stage.dir];
     const back = () => {
       Object.assign(save, keep);
+      standing = null;
       replaying = false;
       resetPeople();
       scene = '';
@@ -527,6 +541,7 @@
         talking = { lines: [], i: 0 };
       }, many);
     };
+    takeStand(c);
     scene = '見返し「' + c.title + '」';
     // 目撃者の話は、遊んだときに 聞いていた場合だけ
     const witness = () => {
@@ -577,6 +592,7 @@
         close();
         save.day = (save.day || 1) + 1;
         save.rest = false;
+        save.late = false;
         save.busy = false;
         save.today = 0;
         // 朝は 少し歩いてから 次の事件
@@ -598,11 +614,8 @@
   function timeOfDay() {
     const now = currentCase();
     if (now && now.time) return now.time;
-    if (save.paper) return 'night';
-    if (save.rest) {
-      const last = [...(SC.cases || [])].reverse().find((c) => save.opened[c.id]);
-      return last && last.paper ? 'night' : 'evening';
-    }
+    if (save.paper || save.late) return 'night';
+    if (save.rest) return 'evening';
     return save.busy ? 'day' : 'morning';
   }
   let clockText = '';
@@ -639,6 +652,26 @@
       });
     }
     ctx.restore();
+  }
+
+  // 直した所を 見に行く（メモの「確認する」）。見ている間は 保存しない。「確認を終わる」で 全部 元に戻る
+  function peek(go) {
+    if (talking || walk || replaying) return;
+    const before = JSON.stringify(save);
+    replaying = true;
+    resetPeople();
+    Object.assign(save, go, { paper: null });
+    const bar = document.createElement('button');
+    bar.id = 'peekbar';
+    bar.textContent = '確認を終わる（元の場所に戻る）';
+    bar.addEventListener('click', () => {
+      if (talking) close();
+      save = JSON.parse(before);
+      replaying = false;
+      resetPeople();
+      bar.remove();
+    });
+    document.getElementById('stage').appendChild(bar);
   }
 
   // 警察署の ロッカー：制帽を かぶる／ぬぐ
@@ -691,7 +724,7 @@
       n.facing = BACK[save.dir];
       Life.setUp(n, save.opened);
       // 話し終わったら 少し間をおいて 自分の用事に戻る
-      return say(n.name, Life.linesFor(n, save.opened), () => { n.life.until = performance.now() + 1200; });
+      return say(n.name, Life.linesFor(n, save.opened), () => { n.life.until = performance.now() + 1200; }, [n]);
     }
     const g = gateAt(x, y);
     if (g) return tryGate(g);
@@ -1034,7 +1067,10 @@
     list.push([hy + T + 0.1, () => {
       const mine = !!talking && speakers.includes('hero');
       const dy = mine && angryLine ? hop(now) : 0;
-      drawChara('hero', Math.round(hx) - cx, Math.round(hy) - cy - dy, save.dir, pose);
+      // 証言台に 立っている間は 少し下にずらして、足が 台に隠れるように
+      const onStand = standing && save.map === standing.map && save.x === standing.x && save.y === standing.y && !walk;
+      const low = onStand ? Math.round(((standing.dy || 0) * T) / 16) : 0;
+      drawChara('hero', Math.round(hx) - cx, Math.round(hy) - cy - dy + low, save.dir, pose);
       if (mine) {
         if (manyTalk) drawBubble(Math.round(hx) - cx + T / 2, Math.round(hy) - cy - dy - (T * 15) / 16, now);
         if (angryLine) drawAnger(Math.round(hx) - cx + T - (3 * T) / 16, Math.round(hy) - cy - dy - (T * 8) / 16);
@@ -1081,5 +1117,5 @@
 
   // 動作確認用
   const spot = () => { const c = currentCase(); if (!c) return null; const keepMap = save.map; const st = stageOf(c.id); save.map = keepMap; return st && { map: st.key, x: st.x, y: st.y, dir: st.dir, name: st.n.name }; }; // テスト用
-  window.Game = { spot, replay, where, get time() { return timeOfDay(); }, get save() { return save; }, get talking() { return !!talking; }, get angry() { return angryLine; }, get bubble() { return manyTalk && speakers.length > 0; }, get lift() { return lift; }, get speaking() { return speakers.map((n) => (n === 'hero' ? 'ラリー' : n.name)); }, get cam() { return view && { x: view.x, y: view.y, w: canvas.width, h: canvas.height, scale, t: T }; }, available, pressA, store, refresh: showPoints };
+  window.Game = { spot, peek, replay, where, get time() { return timeOfDay(); }, get save() { return save; }, get talking() { return !!talking; }, get angry() { return angryLine; }, get bubble() { return manyTalk && speakers.length > 0; }, get lift() { return lift; }, get speaking() { return speakers.map((n) => (n === 'hero' ? 'ラリー' : n.name)); }, get cam() { return view && { x: view.x, y: view.y, w: canvas.width, h: canvas.height, scale, t: T }; }, available, pressA, store, refresh: showPoints };
 })();

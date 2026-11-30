@@ -34,7 +34,8 @@
     const p = panel('メニュー');
     p.appendChild(button('📝 タスク', 'btn wide', () => { message = ''; tasks(); }));
     p.appendChild(button('📁 事件簿', 'btn wide', caseBook));
-    p.appendChild(button('✏️ メモ', 'btn wide', memos));
+    const done = window.Memo.list().filter(fixOf).length;
+    p.appendChild(button(done ? '✏️ メモ（修正済み ' + done + '件）' : '✏️ メモ', 'btn wide', memos));
     p.appendChild(button(Sound.muted ? '🔇 音：オフ' : '🔊 音：オン', 'btn wide', () => { Sound.setMuted(!Sound.muted); top(); }));
     p.appendChild(button('クレジット', 'btn wide', credits));
   }
@@ -63,6 +64,30 @@
     });
   }
 
+  // 直したメモ（js/fixed.js の 日時と 同じもの）
+  const fixOf = (m) => (window.FIXED || []).find((f) => f.at === window.Memo.stamp(m.at));
+  // 修正済みの 1件: 確認する（現場へ） → 確認OK を 1回押すと 消える
+  function fixedRow(m, f) {
+    const box = el('div', 'fixed');
+    box.appendChild(el('b', 'tag', f.left ? '一部 修正（残り: ' + f.left + '）' : '修正済み'));
+    box.appendChild(el('div', 'body', m.text));
+    box.appendChild(el('div', 'what', '→ ' + f.what));
+    const row = el('div', 'fixbtns');
+    if (f.replay || f.go) {
+      const ready = !f.replay || Game.save.opened[f.replay];
+      const see = button(ready ? '▶ 確認する' : 'まだ起きていない事件', 'btn', () => {
+        close();
+        if (f.replay) window.Game.replay(f.replay);
+        else window.Game.peek(f.go);
+      });
+      see.disabled = !ready;
+      row.appendChild(see);
+    }
+    row.appendChild(button('✓ 確認OK（消す）', 'btn okfix', () => { window.Memo.remove(m.at); memos(); }));
+    box.appendChild(row);
+    return box;
+  }
+
   // メモ: 一覧と まとめてコピー
   function memos() {
     const p = panel('メモ', top);
@@ -84,8 +109,9 @@
       msg.textContent = window.Memo.copy(area) ? 'コピーしました。そのまま 貼りつけてください。' : '下の文字を 長押しして コピーしてください。';
     }));
     p.appendChild(msg);
-    p.appendChild(area);
-    all.slice().reverse().forEach((m) => {
+    // 直したメモを 上に まとめる
+    all.filter(fixOf).reverse().forEach((m) => p.appendChild(fixedRow(m, fixOf(m))));
+    all.filter((m) => !fixOf(m)).reverse().forEach((m) => {
       const row = el('div', 'memoitem');
       const body = el('div', 'body', m.text);
       body.appendChild(el('small', '', (m.sent ? '✓ 送信ずみ　' : window.Memo.canSend() ? '未送信　' : '') + window.Memo.stamp(m.at) + '　' + m.where));
@@ -96,6 +122,7 @@
       row.appendChild(del);
       p.appendChild(row);
     });
+    p.appendChild(area);
   }
 
   function credits() {
