@@ -41,6 +41,11 @@
       save = Object.assign(fresh(), raw);
       // 地図を作り直したとき（version が違う・地図が無い）は 場所だけ最初に戻す（ポイントやタスクは残す）
       if (raw.v !== SC.version || !SC.maps[save.map]) Object.assign(save, { v: SC.version, map: SC.start.map, x: SC.start.x, y: SC.start.y });
+      // 章が 増える前の セーブで 次が 長い話なら、少し歩くと 無線が来る
+      if (raw.day === undefined && !(save.calm > 0)) {
+        const next = (SC.cases || []).find((c) => !save.opened[c.id]);
+        if (next && next.story) save.calm = 5;
+      }
     }
   } catch (e) { /* こわれていたら 最初から */ }
   let replaying = false; // 事件簿からの 見返し中（現場を 再現している。この間は 保存しない）
@@ -63,7 +68,10 @@
   // ---------- 事件（順番に 1件ずつ。中身は scenario.js の cases と events） ----------
   // 解決したあとは 少し 静かな時間（save.calm = 次の無線まで 歩くマス数。0 なら 事件中）
   const nextCase = () => (SC.cases || []).find((c) => !save.opened[c.id]) || null;
-  const currentCase = () => (save.calm > 0 ? null : nextCase());
+  // save.rest: その日の仕事は おしまい（ベッドで寝るまで 次は起きない）／ save.paper: まだ出していない書類
+  const currentCase = () => (save.calm > 0 || save.rest || save.paper ? null : nextCase());
+  const caseOf = (id) => (SC.cases || []).find((c) => c.id === id) || null;
+  const PER_DAY = 2; // 単発の事件は 1日に この数まで
   const ALL_DONE = 'ラリー、今日の通報は これで全部よ。……平和な町でしょ。';
   // 次の事件までの マス数を くじで決める
   function drawCalm() {
@@ -74,9 +82,10 @@
   }
   function ring(c) {
     store();
+    if (!c.radio) return;
     Sound.sfx('point');
     scene = '次の通報の無線';
-    say('ドロシー（無線）', c.radio);
+    say(c.radioBy || 'ドロシー（無線）', c.radio);
   }
   // 事件が 起きた。found の事件は だまって始まる（しばらく 見つからなければ 無線で知らせる）
   function begin(c) {
@@ -86,7 +95,7 @@
   // 1マス 歩くたびに 数える
   function quietStep() {
     const c = nextCase();
-    if (!c) return;
+    if (!c || save.rest || save.paper) return;
     if (save.calm > 0) {
       save.calm -= 1;
       if (!save.calm) begin(c);
@@ -97,23 +106,31 @@
   }
   // only: '事件名' の人は その事件のときだけ いる（stay: true なら 解決後も 残る）
   // since: '事件名' の人は その事件を 解決したあとに いる（until: '事件名' の事件が 始まったら いなくなる）
+  const has = (v, id) => (Array.isArray(v) ? v.includes(id) : v === id);
   const present = (n) => {
+    // gone: '事件名' の人は その事件を解決したら もういない
+    if (n.gone && save.opened[n.gone]) return false;
+    // trip: ['出る事件', '戻る事件'] … 前を解決してから、後が起きるまで 町にいない
+    if (n.trip && save.opened[n.trip[0]] && !save.opened[n.trip[1]]) {
+      const now = currentCase();
+      if (!now || now.id !== n.trip[1]) return false;
+    }
     if (n.since) {
       const now = currentCase();
       return !!save.opened[n.since] && !(n.until && (save.opened[n.until] || (now && now.id === n.until)));
     }
     // away: '事件名' の人は その事件の間だけ 席を外す
-    if (n.away) { const now = currentCase(); if (now && now.id === n.away) return false; }
+    if (n.away) { const now = currentCase(); if (now && has(n.away, now.id)) return false; }
     if (!n.only) return true;
     const cur = currentCase();
-    return (cur && cur.id === n.only) || (!!n.stay && !!save.opened[n.only]);
+    return (cur && has(n.only, cur.id)) || (!!n.stay && !!save.opened[n.only]);
   };
   const people = (m) => (m.npcs || []).filter(present);
   // この人に話しかけると 始まる事件（いまの事件の 相手でなければ null）
   const eventOf = (n) => {
     const cur = currentCase();
     // bystander: true の人は その場に いるだけ（話しかけても 事件は 始まらず、ふだんの talk を話す）
-    return cur && !n.bystander && (n.only === cur.id || (n.cases || []).includes(cur.id)) && SC.events[cur.id] ? cur.id : null;
+    return cur && !n.bystander && (has(n.only, cur.id) || (n.cases || []).includes(cur.id)) && SC.events[cur.id] ? cur.id : null;
   };
   // いまの事件の 目撃者（cases の witness.who が その人の名前）。事件の相手には しない
   const witnessCase = (n) => {
@@ -173,7 +190,8 @@
       }
       Life.updateCars(m, dt, heroCells(), carFrame);
     } else if (!m.traffic) livingMap = null;
-    people(m).forEach((n) => Life.updateNpc(n, now, save.opened, !!talking, npcCanStep));
+    // 事件の相手は その間 立ち止まる（歩き回られると 追いかけることに なるので）
+    people(m).forEach((n) => Life.updateNpc(n, now, save.opened, !!talking || !!eventOf(n), npcCanStep));
   }
 
   // ---------- 会話 ----------
@@ -225,7 +243,7 @@
   // いまいる場所（地図の名前と マス）と 進み具合
   function where() {
     const now = nextCase();
-    return '場所 ' + save.map + ' (' + save.x + ', ' + save.y + ')／' + (now ? (save.calm > 0 ? '静かな時間（次は「' : 'いまの事件「') + now.title + (save.calm > 0 ? '」）' : '」') : '事件は全部解決');
+    return (save.day || 1) + '日目・' + TIME_NAMES[timeOfDay()] + '／場所 ' + save.map + ' (' + save.x + ', ' + save.y + ')／' + (now ? (save.calm > 0 ? '静かな時間（次は「' : 'いまの事件「') + now.title + (save.calm > 0 ? '」）' : '」') : '事件は全部解決');
   }
   // 画面にいない声には 印をつける
   const label = (name) => (/（無線）$/.test(name) ? '📻 ' + name : /^電話の/.test(name) ? '📞 ' + name : name);
@@ -409,13 +427,30 @@
     const ev = SC.events[id];
     const many = isCrowd(ev);
     const solved = () => {
+      const c = caseOf(id) || {};
       save.opened[id] = true;
       save.hunt = 0;
-      if (nextCase()) save.calm = drawCalm();
-      store();
+      save.calm = 0;
+      save.busy = true; // この日に 何か片づけた（朝 → 昼）
+      if (!c.story) save.today = (save.today || 0) + 1;
       Sound.sfx('point');
-      if (!nextCase()) return say('ドロシー（無線）', ALL_DONE);
-      if (!save.calm) begin(nextCase());
+      const next = nextCase();
+      if (c.paper) {           // 書類が たまる。出すまで 帰れない
+        save.rest = true;
+        save.paper = id;
+        store();
+        return say('マギー（無線）', c.paper.radio);
+      }
+      if (next && next.chain) return ring(next); // 続きの 場面
+      if (c.endsDay || (!c.story && save.today >= PER_DAY)) {
+        save.rest = true;
+        store();
+        return say('', '（今日の仕事は ここまで。家に帰って、2階の ベッドで 寝よう。）');
+      }
+      if (next) save.calm = drawCalm();
+      store();
+      if (!next) return say('ドロシー（無線）', ALL_DONE);
+      if (!save.calm) begin(next);
     };
     if (!ev.choices) return play(ev.lines.concat(ev.end || []), solved, many);
     play(ev.lines, () => {
@@ -443,7 +478,9 @@
   function stageOf(id) {
     for (const [key, m] of Object.entries(SC.maps)) {
       save.map = key;
-      const n = people(m).find((p) => !p.critter && eventOf(p) === id);
+      const c = caseOf(id);
+      const witness = c && c.witness && c.witness.who;
+      const n = people(m).find((p) => !p.critter && p.name !== witness && eventOf(p) === id);
       if (!n) continue;
       Life.setUp(n, save.opened);
       for (const [dir, dx, dy] of [['up', 0, 1], ['left', 1, 0], ['right', -1, 0], ['down', 0, -1]]) {
@@ -458,7 +495,7 @@
     const c = (SC.cases || []).find((x) => x.id === id);
     const ev = SC.events[id];
     if (!c || !ev || talking || walk) return;
-    const keep = { map: save.map, x: save.x, y: save.y, dir: save.dir, opened: save.opened, calm: save.calm, hunt: save.hunt };
+    const keep = { map: save.map, x: save.x, y: save.y, dir: save.dir, opened: save.opened, calm: save.calm, hunt: save.hunt, rest: save.rest, paper: save.paper };
     replaying = true;
     // この事件が 起きていたときの 進み具合（前の事件までは 解決ずみ）
     const order = SC.cases.map((x) => x.id);
@@ -466,6 +503,8 @@
     order.slice(0, order.indexOf(id)).forEach((k) => { save.opened[k] = true; });
     save.calm = 0;
     save.hunt = 0;
+    save.rest = false;
+    save.paper = null;
     resetPeople();
     const stage = stageOf(id);
     if (stage) Object.assign(save, { map: stage.key, x: stage.x, y: stage.y, dir: stage.dir });
@@ -495,7 +534,111 @@
       if (c.witness && save.heard && save.heard[id]) return say(c.witness.who + '【目撃者】', c.witness.lines, body, w ? [w] : []);
       body();
     };
-    say('', '【見返し】' + c.title + '\n場所: ' + c.place, () => say('ドロシー（無線）', c.radio, witness));
+    say('', '【見返し】' + c.title + '\n場所: ' + c.place, () => (c.radio ? say(c.radioBy || 'ドロシー（無線）', c.radio, witness) : witness()));
+  }
+
+  // ---------- 書類と 1日の 区切り ----------
+  function choose(text, options) {
+    choosing = true;
+    render('', text, options);
+    talking = { lines: [], i: 0 };
+  }
+  // 署の机か マギーに 話しかけると、たまった書類を 書ける（現実のタスクで ためた pt を使う）
+  function offerPaper() {
+    const c = caseOf(save.paper);
+    if (!c || !c.paper) { save.paper = null; store(); return; }
+    scene = '書類「' + c.paper.title + '」';
+    Points.refresh();
+    showPoints();
+    const have = available();
+    const cost = c.paper.cost;
+    if (have < cost) {
+      Sound.sfx('no');
+      return say('', '【書類】' + c.paper.title + '\n仕上げるには ' + cost + ' pt 必要。（今は ' + have + ' pt）\nTaskLog のタスクを クリアしよう。');
+    }
+    choose('【書類】' + c.paper.title + '\n' + cost + ' pt 使って 書き上げる？（今は ' + have + ' pt）', [
+      ['書く', () => {
+        close();
+        save.spent += cost;
+        save.paper = null;
+        store();
+        showPoints();
+        Sound.sfx('open');
+        play((c.paper.done || []).concat([['', '（書類は 出した。今日は もう帰れる。家の 2階の ベッドで 寝よう。）']]), null);
+      }],
+      ['あとで', close],
+    ]);
+  }
+  function bed() {
+    if (save.paper) return say('', '（書類を 出していないのに 寝たら、あしたの マギーが こわい。）');
+    if (!save.rest) return say('', ['俺のベッドだ。', 'まだ 寝るには 早い。']);
+    choose('今日は もう 寝る？', [
+      ['寝る', () => {
+        close();
+        save.day = (save.day || 1) + 1;
+        save.rest = false;
+        save.busy = false;
+        save.today = 0;
+        // 朝は 少し歩いてから 次の事件
+        save.calm = nextCase() ? 6 + Math.floor(Math.random() * 18) : 0;
+        store();
+        const dark = document.getElementById('fade');
+        dark.classList.add('on');
+        setTimeout(() => {
+          dark.classList.remove('on');
+          say('', '（' + save.day + '日目の 朝だ。）');
+        }, 900);
+      }],
+      ['まだ起きている', close],
+    ]);
+  }
+
+  // ---------- 時間帯（現実の時計ではなく、事件の進みで 変わる） ----------
+  const TIME_NAMES = { morning: '朝', day: '昼', evening: '夕方', night: '夜' };
+  function timeOfDay() {
+    const now = currentCase();
+    if (now && now.time) return now.time;
+    if (save.paper) return 'night';
+    if (save.rest) {
+      const last = [...(SC.cases || [])].reverse().find((c) => save.opened[c.id]);
+      return last && last.paper ? 'night' : 'evening';
+    }
+    return save.busy ? 'day' : 'morning';
+  }
+  let clockText = '';
+  function showClock() {
+    const t = (save.day || 1) + '日目・' + TIME_NAMES[timeOfDay()];
+    if (t === clockText) return;
+    clockText = t;
+    document.getElementById('clock').textContent = t;
+  }
+  // 時間帯の 色を かぶせる。夜の外では 街灯が ともる
+  const SKY = { morning: ['source-over', 'rgba(255, 206, 150, 0.12)'], evening: ['multiply', '#ffb27a'], night: ['multiply', '#5a66a8'] };
+  function drawSky(m, cx, cy) {
+    const time = timeOfDay();
+    const outside = m.tile === 32;
+    let sky = SKY[time];
+    if (!outside) sky = time === 'night' ? ['multiply', '#b4b4d8'] : time === 'evening' ? ['multiply', '#ffe0c4'] : null;
+    if (!sky) return;
+    ctx.save();
+    ctx.globalCompositeOperation = sky[0];
+    ctx.fillStyle = sky[1];
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    if (outside && time === 'night') {
+      ctx.globalCompositeOperation = 'lighter';
+      (m.objects || []).forEach(([name, ox, oy]) => {
+        if (name !== 'lamp') return;
+        const x = (ox + 0.5) * T - cx;
+        const y = oy * T + 10 - cy;
+        if (x < -90 || y < -90 || x > canvas.width + 90 || y > canvas.height + 90) return;
+        const glow = ctx.createRadialGradient(x, y, 2, x, y + 20, 84);
+        glow.addColorStop(0, 'rgba(255, 214, 130, 0.55)');
+        glow.addColorStop(1, 'rgba(255, 214, 130, 0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(x - 90, y - 70, 180, 180);
+      });
+    }
+    ctx.restore();
   }
 
   // 警察署の ロッカー：制帽を かぶる／ぬぐ
@@ -532,6 +675,7 @@
       const far = npcAt(x + dx * k, y + dy * k);
       if (far && far.reach > k) n = far;
     }
+    if (n && save.paper && n.name === 'マギー巡査') return offerPaper();
     const wc = n && witnessCase(n);
     if (wc) {
       n.facing = BACK[save.dir];
@@ -554,6 +698,8 @@
     const look = (map().looks || []).find((l) => inRect(x, y, l.x, l.y, l.w || 1, l.h || 1));
     if (look) {
       if (look.action === 'hat') return hatLocker();
+      if (look.action === 'bed') return bed();
+      if (look.action === 'paper' && save.paper) return offerPaper();
       say('', look.text);
     }
   }
@@ -597,6 +743,14 @@
     if (walk && now - walk.start >= walk.ms) {
       walk = null;
       const w = warpAt(save.x, save.y);
+      if (w && w.to === 'floor1' && save.map === 'town' && save.paper) {
+        save.y += 1;
+        save.dir = 'down';
+        latch = Pad.held;
+        store();
+        say('マギー（無線）', 'ラリー、書類。出すまで 帰さないって 言ったでしょ。署の あんたの机で 書けるから。');
+        return;
+      }
       if (w) {
         save.map = w.to;
         save.x = w.tx;
@@ -759,11 +913,13 @@
   // 小さな動物（16×16 の ドット。1文字 = 1ドット）
   const CRITTERS = {
     dog: ['................', '................', '................', '................', '................', '..oo......oo....', '.obbo....obbo...', '.obboooooobbo...', '..obbbbbbbbo....', '..obebbbbebo..o.', '..obbbnnbbbo.obo', '...obbwwbbo..obo', '..obbbwwbbboobo.', '..obbbbbbbbbbbo.', '..obo.obo.obbo..', '..oo..oo..oo.o..'],
+    gnome: ['................', '.......oo.......', '......orro......', '.....orrrro.....', '.....orrrro.....', '....orrrrrro....', '...oooooooooo...', '....osesseso....', '....owsppswo....', '...owwwwwwwwo...', '...obwwwwwwbo...', '..obbbwwwwbbbo..', '..osbbbwwbbbso..', '...obbbbbbbbo...', '...oddo..oddo...', '...oooo..oooo...'],
     rabbit: ['................', '................', '....oo..oo......', '...owwoowwo.....', '...owpoowpo.....', '...owpoowpo.....', '...owwoowwo.....', '..owwwwwwwwo....', '..owewwwwewo....', '..owwwppwwwo....', '...owwwwwwo.....', '..owwwwwwwwo....', '..owwwwwwwwwo...', '..owwwwwwwwwwo..', '..owoowwwoowo...', '...o..ooo..o....'],
   };
   function drawCritter(kind, x, y) {
     const u = T / 16;
-    const pal = { o: '#4a3844', b: '#c8935c', e: '#2a2230', n: '#3a2830', w: '#f8f4ee', p: '#f0a0ac' };
+    // 小人は 服の色が ちがう（r: 赤い帽子、b: 青い服、s: はだ、d: くつ）
+    const pal = Object.assign({ o: '#4a3844', b: '#c8935c', e: '#2a2230', n: '#3a2830', w: '#f8f4ee', p: '#f0a0ac' }, kind === 'gnome' ? { b: '#4a74b8', r: '#d0403c', s: '#f2c4a0', d: '#6a4630' } : {});
     (CRITTERS[kind] || []).forEach((row, j) => {
       for (let i = 0; i < row.length; i++) {
         if (row[i] === '.') continue;
@@ -885,7 +1041,9 @@
       }
     }]);
     list.sort((a, b) => a[0] - b[0]).forEach((e) => e[1]());
+    drawSky(m, cx, cy);
     drawLocks(m, cx, cy);
+    showClock();
   }
 
   function loop(now) {
@@ -922,5 +1080,6 @@
   requestAnimationFrame(loop);
 
   // 動作確認用
-  window.Game = { replay, where, get save() { return save; }, get talking() { return !!talking; }, get angry() { return angryLine; }, get bubble() { return manyTalk && speakers.length > 0; }, get lift() { return lift; }, get speaking() { return speakers.map((n) => (n === 'hero' ? 'ラリー' : n.name)); }, get cam() { return view && { x: view.x, y: view.y, w: canvas.width, h: canvas.height, scale, t: T }; }, available, pressA, store, refresh: showPoints };
+  const spot = () => { const c = currentCase(); if (!c) return null; const keepMap = save.map; const st = stageOf(c.id); save.map = keepMap; return st && { map: st.key, x: st.x, y: st.y, dir: st.dir, name: st.n.name }; }; // テスト用
+  window.Game = { spot, replay, where, get time() { return timeOfDay(); }, get save() { return save; }, get talking() { return !!talking; }, get angry() { return angryLine; }, get bubble() { return manyTalk && speakers.length > 0; }, get lift() { return lift; }, get speaking() { return speakers.map((n) => (n === 'hero' ? 'ラリー' : n.name)); }, get cam() { return view && { x: view.x, y: view.y, w: canvas.width, h: canvas.height, scale, t: T }; }, available, pressA, store, refresh: showPoints };
 })();

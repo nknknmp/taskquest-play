@@ -46,12 +46,18 @@
     const done = all.filter((c) => Game.save.opened[c.id]);
     const now = all.find((c) => !Game.save.opened[c.id]);
     const calm = now && Game.save.calm > 0;
+    const paperCase = Game.save.paper && all.find((c) => c.id === Game.save.paper);
     const unseen = now && now.found && Game.save.hunt > 0; // 無線の来ていない事件は 名前も出さない
-    p.appendChild(el('p', '', calm || unseen ? 'いまは 通報なし。\n町を 歩いていると、何か あるかもしれない。' : now ? '【いまの事件】' + now.title + '\n行き先: ' + now.place + '\n（目印は「！」か 怒りの印）' : '事件は 全部かたづいた。\n平和な町だ。……残念ながら。'));
+    if (paperCase) p.appendChild(el('p', 'todo', '【出していない書類】' + paperCase.paper.title + '（' + paperCase.paper.cost + ' pt）\n署の 自分の机か、マギーに話しかけると 書ける。出すまで 家に帰れない。'));
+    else if (Game.save.rest) p.appendChild(el('p', 'todo', '今日の仕事は おしまい。\n家の 2階の ベッドで 寝ると、次の日になる。'));
+    else p.appendChild(el('p', '', calm || unseen ? 'いまは 通報なし。\n町を 歩いていると、何か あるかもしれない。' : now ? '【いまの事件】' + (now.chap ? now.chap + '\n' : '') + now.title + '\n行き先: ' + now.place + '\n（目印は「！」か 怒りの印）' : '事件は 全部かたづいた。\n平和な町だ。……残念ながら。'));
     p.appendChild(el('p', '', '解決 ' + done.length + ' / ' + all.length));
+    if (done.some((c) => c.note)) p.appendChild(el('p', 'hint', '📘 は 手続きのメモ。アメリカは 州によって 手順が違い、ゲーム用に 短くしています。'));
     done.forEach((c) => {
       const row = el('div', 'caserow');
-      row.appendChild(el('span', 'casename', '✓ ' + c.title));
+      const name = el('span', 'casename', '✓ ' + (c.chap ? c.chap + '　' : '') + c.title);
+      if (c.note) name.appendChild(el('small', 'note', '📘 ' + c.note));
+      row.appendChild(name);
       row.appendChild(button('▶ もう一度', 'btn again', () => { close(); window.Game.replay(c.id); }));
       p.appendChild(row);
     });
