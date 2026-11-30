@@ -310,7 +310,8 @@
   function drawLocks(m, cx, cy) {
     const groups = {};
     (m.gates || []).filter((g) => !save.opened[g.id]).forEach((g) => {
-      const r = groups[g.id] || (groups[g.id] = { x0: g.x, y0: g.y, x1: g.x + (g.w || 1), y1: g.y + (g.h || 1), sign: null, gate: g });
+      const key = g.id + (g.part || ''); // part が違えば 離れた所の 別のバー（鍵は同じ）
+      const r = groups[key] || (groups[key] = { x0: g.x, y0: g.y, x1: g.x + (g.w || 1), y1: g.y + (g.h || 1), sign: null, gate: g });
       Object.assign(r, { x0: Math.min(r.x0, g.x), y0: Math.min(r.y0, g.y), x1: Math.max(r.x1, g.x + (g.w || 1)), y1: Math.max(r.y1, g.y + (g.h || 1)) });
       if (g.mark !== false) r.sign = g;
     });

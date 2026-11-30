@@ -4,7 +4,7 @@
 // 一人称は「俺」。調べたときの せりふは ラリーの心の声。
 window.SCENARIO = {
   // 地図の形を大きく変えたら この数字を1つ増やす（前のセーブは 場所だけ最初に戻る）
-  version: 7,
+  version: 8,
 
   // 事件を解決してから 次の事件が起きるまでに 歩くマス数。毎回 くじ引き（weight が 大きいほど よく当たる）
   //   忙しいとき（すぐ次）・ふつう・暇なとき が まざる。calm を消すと すぐ次の無線
@@ -16,6 +16,7 @@ window.SCENARIO = {
   // found: true の事件（無線は鳴らず、町で 出くわす）を このマス数 歩いても 解決していなければ、無線で知らせる
   hintSteps: 300,
 
+  // 町の外の maps.street / maps.town / maps.park は 地区の部品。data/layout.js が 1枚の町（maps.town）に 組み立てる
   // 最初に立つ場所（x は左から、y は上から。0 から数える）
   start: { map: 'floor2', x: 4, y: 4, dir: 'down' },
 
@@ -32,6 +33,14 @@ window.SCENARIO = {
     'B': { img: 'walk_bottom', odd: 'walk_bottom_plain' },
     // 繁華街の 店の前の 舗装
     'P': { img: 'plaza', odd: 'plaza_plain' },
+    // 林（通れない。木は data/layout.js が 並べる）
+    'F': { img: 'grass', solid: true },
+    // 縦の道の 歩道と まん中の線（alt: たてに 交互）
+    '1': { img: 'walk_v1', alt: 'walk_v1_plain' },
+    '2': { img: 'walk_v2', alt: 'walk_v2_plain' },
+    '3': { img: 'walk_v3', alt: 'walk_v3_plain' },
+    '4': { img: 'walk_v4', alt: 'walk_v4_plain' },
+    '|': { img: 'road_line_v' },
     'f': { img: 'floor_wood' },
     'k': { img: 'dn_floor', alt: 'dn_floor_b' }, // ダイナーの 黒白の市松（alt: たて横 交互に もう1枚）
     'c': { img: 'ch_carpet' },         // 教会の 赤いじゅうたん
@@ -117,7 +126,7 @@ window.SCENARIO = {
     { id: 'rabbit', found: true, title: '迷子の ウサギ', place: 'メインストリートの バーの 西どなり',
       radio: 'パン屋さんから 電話。バーの近くで 女の子が 困ってるみたいなの。見てきて。',
       witness: { who: '配達中のパン屋', lines: ['あの子、さっき このあたりで ウサギを 見つけたんです。', '飼い主が分からなくて、ずっと お巡りさんを 探してました。'] } },
-    { id: 'lemonade', title: 'レモネード屋さん', place: '公園（メインストリートの 西の端の先）',
+    { id: 'lemonade', title: 'レモネード屋さん', place: '公園（十字路を 南へ行って 西側）',
       radio: '今は 通報は 来てないわ。ひまなら 公園の見回りでも してきたら？',
       witness: { who: 'お店の子のお母さん', lines: ['あの子、朝から レモネードを 売ってるんですけど、', 'まだ 1杯も 売れてないんです。', '野球の グローブを 買うんだって、はりきってたのに。'] } },
     { id: 'bigman', found: true, title: '消火栓に 怒鳴る大男', place: 'メインストリートの 消火栓（警察署の近く）',
@@ -556,9 +565,9 @@ window.SCENARIO = {
       // 踏むと 別の地図へ移る（下の赤いマット=外へ、階段=2階へ）
       warps: [
         { x: 10, y: 14, to: 'street', tx: 16, ty: 14, dir: 'down' },
-        { x: 9, y: 2, to: 'floor2', tx: 10, ty: 5, dir: 'down' },
-        { x: 10, y: 2, to: 'floor2', tx: 10, ty: 5, dir: 'down' },
-        { x: 11, y: 2, to: 'floor2', tx: 10, ty: 5, dir: 'down' },
+        { x: 9, y: 2, to: 'floor2', tx: 10, ty: 10, dir: 'up' },
+        { x: 10, y: 2, to: 'floor2', tx: 10, ty: 10, dir: 'up' },
+        { x: 11, y: 2, to: 'floor2', tx: 10, ty: 10, dir: 'up' },
       ],
       // A ボタンで調べられる場所
       looks: [
@@ -576,22 +585,23 @@ window.SCENARIO = {
       tiles: [
         'xwwwwwwxwwwwwxwwwwwwx',
         'xWWWWWWxWWWWWxWWWWWWx',
-        'xffffffxrfffrxttttttx',
-        'xffffffxrfffrxttttttx',
-        'xfffffffrfffrfttttttx',
+        'xffffffxfffffxttttttx',
+        'xffffffxfffffxttttttx',
+        'xfffffffffffffttttttx',
         'xfffffffffffffttttttx',
         'xwwwwwwxfffffxwwwwwwx',
         'xWWWWWWxfffffxWWWWWWx',
         'xffffffxfffffxffffffx',
         'xffffffxfffffxffffffx',
         'xfffffffffffffffffffx',
-        'xfffffffffffffffffffx',
-        'xffffffxfffffxffffffx',
-        'xffffffxfffffxffffffx',
+        'xfffffffrfffrfffffffx',
+        'xffffffxrfffrxffffffx',
+        'xffffffxrfffrxffffffx',
         'xxxxxxxxxxxxxxxxxxxxx',
       ],
       objects: [
-        ['stair_down', 8, 2],
+        // 下り口は 廊下の 南の はし。北から入って 南へ おりる（1階で 北へ上った向きの まま 出てくる）
+        ['stair_down', 8, 11],
         // 奥の左: 自分の部屋
         ['rug_big', 2, 3],
         ['bed', 1, 1],
@@ -619,12 +629,12 @@ window.SCENARIO = {
         ['nightstand', 18, 7],
         ['bed', 19, 7],
         ['plant', 19, 12],
-        ['plant', 8, 12],
+        
       ],
       warps: [
-        { x: 9, y: 3, to: 'floor1', tx: 10, ty: 5, dir: 'down' },
-        { x: 10, y: 3, to: 'floor1', tx: 10, ty: 5, dir: 'down' },
-        { x: 11, y: 3, to: 'floor1', tx: 10, ty: 5, dir: 'down' },
+        { x: 9, y: 11, to: 'floor1', tx: 10, ty: 5, dir: 'down' },
+        { x: 10, y: 11, to: 'floor1', tx: 10, ty: 5, dir: 'down' },
+        { x: 11, y: 11, to: 'floor1', tx: 10, ty: 5, dir: 'down' },
       ],
       looks: [
         { x: 1, y: 2, h: 2, text: ['俺のベッドだ。', '大事件を 解決する夢を 見ていた気がする。'] },
@@ -670,9 +680,6 @@ window.SCENARIO = {
         '................................................................................................',
       ],
       objects: [
-        ['sign_hub', 38, 26],
-        ['sign_hub', 76, 26],
-        ['sign_park', 0, 16],
         ['tree_big', 0, 0],
         ['tree_big', 3, 0],
         ['tree_big', 6, 0],
@@ -789,8 +796,6 @@ window.SCENARIO = {
         ['tree', 82, 4],
         ['tree', 46, 2],
       ],
-      // 端から 外へ歩くと 隣の地図へ（どの高さからでも。着く所が ふさがっていたら 近い所）
-      edges: { left: 'park', right: 'street', down: [{ max: 47, to: 'plaza', tx: 0, ty: 10 }, { to: 'plaza', tx: 19, ty: 10 }] },
       warps: [
         // 教会 と ダイナー
         { x: 9, y: 14, to: 'church', tx: 10, ty: 13, dir: 'up' },
@@ -805,9 +810,6 @@ window.SCENARIO = {
       ],
       // せりふは ラリーの 心の声
       looks: [
-        { x: 39, y: 27, text: ['「↓ CENTER」', '下へ歩くと 町の中央広場。そこから どこへでも 近い。'] },
-        { x: 77, y: 27, text: ['「↓ CENTER」', '下へ歩くと 町の中央広場。そこから どこへでも 近い。'] },
-        { x: 1, y: 17, text: ['「← PARK」', 'この先に 公園と 小学校、裁判所がある。'] },
         { x: 30, y: 14, text: ['釣りえさ屋だ。', '盗まれるとしたら、ミミズくらいだな。'] },
         { x: 40, y: 14, text: ['ガソリンスタンドの売店。', '強盗が来たら、俺が一番に駆けつける。', '……来ないけどな。'] },
         { x: 56, y: 14, text: ['バーだ。昼は閉まっている。', '常連の くだらないケンカなら しょっちゅうだ。', '俺が欲しいのは、そういうのじゃないんだよな。'] },
@@ -851,7 +853,9 @@ window.SCENARIO = {
           img: 'gus', x: 56, y: 16, dir: 'right', name: 'ガス', cases: ['fishfight'], mark: 'anger', talk: ['……。'],
           after: [{
             gate: 'fishfight',
-            route: [{ x: 30, y: 16, wait: 5000, face: 'up' }, { x: 33, y: 16, wait: 3000, face: 'down' }],
+            // パトカーを よけて、歩道の 車道寄り（y: 19）を 歩いて えさ屋へ
+            route: [{ x: 56, y: 19, wait: 0 }, { x: 30, y: 19, wait: 0 }, { x: 30, y: 16, wait: 5000, face: 'up' }, { x: 33, y: 16, wait: 3000, face: 'down' }],
+            routeLoop: 2,
             talk: [['さっきは 悪かったな、ラリー。', '今度こそ、でかいのを 釣ってくる。']],
           }],
         },
@@ -1017,7 +1021,6 @@ window.SCENARIO = {
         '........................................................',
       ],
       objects: [
-        ['sign_hub', 32, 26],
         ['tree_big', 0, 0],
         ['tree_big', 3, 0],
         ['tree_big', 6, 0],
@@ -1081,8 +1084,6 @@ window.SCENARIO = {
         ['lamp', 53, 13],
         ['hydrant', 40, 18],
       ],
-      // 端から 外へ歩くと 隣の地図へ（どの高さからでも。着く所が ふさがっていたら 近い所）
-      edges: { right: 'town', down: { to: 'plaza', tx: 10, ty: 21 } },
       warps: [
         // 小学校（扉は 2つ）と 裁判所
         { x: 30, y: 13, to: 'school', tx: 10, ty: 13, dir: 'up' },
@@ -1090,7 +1091,6 @@ window.SCENARIO = {
         { x: 47, y: 13, to: 'court', tx: 10, ty: 13, dir: 'up' },
       ],
       looks: [
-        { x: 33, y: 27, text: ['「↓ CENTER」', '下へ歩くと 町の中央広場。そこから どこへでも 近い。'] },
         { x: 19, y: 15, w: 2, h: 2, text: ['レモネードの屋台だ。'] },
         { x: 12, y: 14, w: 2, text: ['噴水だ。コインが 何枚か 沈んでいる。', '……拾ったら 事件になるな。俺が犯人の。'] },
         { x: 19, y: 10, w: 3, h: 2, text: ['すべり台だ。', 'すべりたいが、勤務中だ。'] },
@@ -1191,80 +1191,6 @@ window.SCENARIO = {
         { img: 'defendant', x: 5, y: 8, dir: 'up', name: 'エディ', only: 'shirt', mark: false },
         { img: 'lawyer', x: 7, y: 8, dir: 'up', name: '弁護士', only: 'shirt', mark: false },
       ],
-    },
-
-    // ---------- 町の中央広場（地図どうしの 中間地点） ----------
-    // どの通りでも 下の端へ歩くと ここに出る。4方向の出口は それぞれの行きたい場所の 近くへ
-    plaza: {
-      bgm: 'outside',
-      tile: 32,
-      tiles: [
-        '........PPPP........',
-        '........PPPP........',
-        '........PPPP........',
-        '........PPPP........',
-        '........PPPP........',
-        '........PPPP........',
-        '........PPPP........',
-        '........PPPP........',
-        '........PPPP........',
-        'PPPPPPPPPPPPPPPPPPPP',
-        'PPPPPPPPPPPPPPPPPPPP',
-        'PPPPPPPPPPPPPPPPPPPP',
-        'PPPPPPPPPPPPPPPPPPPP',
-        '........PPPP........',
-        '........PPPP........',
-        '........PPPP........',
-        '........PPPP........',
-        '........PPPP........',
-        '........PPPP........',
-        '........PPPP........',
-        '........PPPP........',
-        '........PPPP........',
-      ],
-      objects: [
-        ['tree_big', 0, 0],
-        ['tree_big', 3, 0],
-        ['tree_big', 14, 0],
-        ['tree_big', 17, 0],
-        ['tree_big', 1, 3],
-        ['tree_big', 16, 3],
-        ['tree_big', 0, 17],
-        ['tree_big', 3, 18],
-        ['tree_big', 14, 18],
-        ['tree_big', 17, 17],
-        ['tree_big', 1, 14],
-        ['tree_big', 16, 14],
-        ['sign_to_home', 5, 4],
-        ['sign_to_police', 16, 7],
-        ['sign_to_diner', 1, 7],
-        ['sign_to_park', 12, 19],
-        ['fountain', 9, 9],
-        ['bench', 5, 13],
-        ['bench', 13, 13],
-        ['dw_bed_white', 5, 16],
-        ['dw_bed_yellow', 13, 16],
-        ['dw_bush_round', 6, 6],
-        ['dw_bush_round', 13, 6],
-        ['lamp', 7, 4],
-        ['lamp', 12, 4],
-        ['lamp', 7, 13],
-        ['lamp', 12, 13],
-      ],
-      edges: {
-        up: { to: 'street', tx: 16, ty: 27, name: 'ラリーの家' },
-        left: { to: 'town', tx: 15, ty: 27, name: '教会・ダイナー' },
-        right: { to: 'town', tx: 84, ty: 27, name: '警察署' },
-        down: { to: 'park', tx: 38, ty: 27, name: '公園・学校・裁判所' },
-      },
-      looks: [
-        { x: 6, y: 5, text: ['「↑ HOME」', 'この先が 俺の家だ。'] },
-        { x: 2, y: 8, text: ['「← DINER」', '教会と ダイナーの 前に出る。'] },
-        { x: 17, y: 8, text: ['「POLICE →」', '警察署の 前に出る。'] },
-        { x: 13, y: 20, text: ['「↓ PARK」', '公園と 学校、裁判所の 前に出る。'] },
-        { x: 9, y: 11, w: 2, text: ['町の まん中の 噴水だ。', '待ち合わせの 目印らしい。'] },
-      ],
-      npcs: [],
     },
 
     // ---------- スーパーの中 ----------
@@ -1395,7 +1321,7 @@ window.SCENARIO = {
         {
           img: 'dorothy', x: 14, y: 10, dir: 'down', name: 'ドロシー（受付）', reach: 2, cases: ['cans'],
           after: [{ gate: 'shirt', talk: [
-            ['エディくん、また 駐車違反ですって。', '今度は ダイナーの前の 消火栓のところ。続きが 気になって、そのまま 読んでたんですって。'],
+            ['エディくん、また 駐車違反ですって。', '今度は 警察署の前の 消火栓のところ。続きが 気になって、そのまま 読んでたんですって。'],
             ['町の噂は、ぜんぶ この電話に 集まるの。', 'テオくんが 漫画を 返せずにいる話とかね。'],
             ['大きな事件？ そうねえ……。', '署長のドーナツが 1個 消えたくらいかしら。'],
           ] }, { gate: 'fishfight', talk: [
@@ -1474,7 +1400,6 @@ window.SCENARIO = {
         '................................................................',
       ],
       objects: [
-        ['sign_hub', 12, 26],
         ['tree_big', 0, 0],
         ['tree_big', 2, 0],
         ['tree_big', 5, 0],
@@ -1611,7 +1536,6 @@ window.SCENARIO = {
         ['lamp', 10, 14],
         ['lamp', 20, 14],
         ['hydrant', 7, 18],
-        ['sign_main', 0, 16],
         ['car_top', 7, 14],
         ['flower_purple', 30, 27],
         ['tuft_pair', 5, 27],
@@ -1644,14 +1568,10 @@ window.SCENARIO = {
         ['recycle_bin', 63, 15],
       ],
       // 主人公の家の ドアのマスだけが 出入り口
-      // 端から 外へ歩くと 隣の地図へ（どの高さからでも。着く所が ふさがっていたら 近い所）
-      edges: { left: 'town', down: { to: 'plaza', tx: 10, ty: 0 } },
       warps: [
         { x: 16, y: 13, to: 'floor1', tx: 10, ty: 13, dir: 'up' },
       ],
       looks: [
-        { x: 13, y: 27, text: ['「↓ CENTER」', '下へ歩くと 町の中央広場。そこから どこへでも 近い。'] },
-        { x: 1, y: 17, text: ['「← MAIN ST」', 'この先が メインストリート。俺の勤める 警察署もある。'] },
         { x: 5, y: 13, text: ['鍵がかかっている。'] },
         { x: 26, y: 13, text: ['鍵がかかっている。'] },
         { x: 38, y: 13, text: ['鍵がかかっている。'] },
