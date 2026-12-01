@@ -8,7 +8,6 @@
   const STEP_MS = 170; // 1マス歩く時間
   const DASH_MS = 90;  // ダッシュのとき
   const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
-  const ROW = { down: 0, left: 1, right: 2, up: 3 };
   const BACK = { up: 'down', down: 'up', left: 'right', right: 'left' };
 
   const canvas = document.getElementById('view');
@@ -892,21 +891,12 @@
       });
     });
   }
+  // 人は 32×32 の チップ。1ドット = 地図の 16ドットマスの 1ドット（室内の 家具と 同じ大きさ。町では 2倍）。
+  // 足は マスの下に そろえ、左右は マスの まん中（はみ出す）
   // walkFrame: 0=立ち 1=片足 2=立ち 3=もう片方の足
   function drawChara(name, x, y, dir, walkFrame) {
-    // art/差し替え/<名前>.png を置いたときは その絵（横3コマ×縦4方向、1コマ 16×32）
-    const k = T / 16; // 町では 2倍で描く
-    const f = frameIn(window.ATLAS, name);
-    if (f) {
-      const col = walkFrame === 1 ? 1 : walkFrame === 3 ? 2 : 0;
-      ctx.drawImage(window.ATLAS.sheet, f[0] + col * 16, f[1] + ROW[dir] * 32, 16, 32, x, y - T, T, 32 * k);
-      return;
-    }
-    // ふつうは 六層クエストと同じ ドット絵（16×24）。足元を マスの下に そろえる
-    let look = SC.looks[name] || SC.looks.hero;
-    if (name === 'hero' && save.hat) look = Object.assign({}, look, { policeCap: true }); // 制帽を かぶっている
-    const sp = Chara.sprite(look, dir, walkFrame);
-    ctx.drawImage(sp, x, y + T - sp.height * k, sp.width * k, sp.height * k);
+    const sheet = name === 'hero' && save.hat ? 'hero_cap' : name; // 制帽を かぶっている
+    Chara.draw(ctx, sheet, x - T / 2, y - T, dir, walkFrame, T * 2);
   }
   // 怒った せりふが 出た直後に 小さく 2回だけ 跳ねる（ずっと動いていると 見ていて疲れる）
   const HOP_MS = 300; // 1回ぶん
@@ -1047,19 +1037,20 @@
         const dy = angryNow ? hop(now) : 0;
         if (n.critter) drawCritter(n.critter, px, py);
         else drawChara(n.img, px, py - dy, n.facing || n.dir || 'down', q.frame);
+        const low = n.critter ? 0 : -T / 2; // 目印の 高さ（人の 頭は 動物より 半マス 上）
         const angry = n.mark === 'anger' && (eventOf(n) || n.bystander);
         if (mine) {
           // 話している人：吹き出し。怒っている せりふなら 跳ねて、怒りの印も 点滅
-          if (manyTalk) drawBubble(px + T / 2, py - dy - (T * (n.critter ? 6 : 15)) / 16, now);
-          if (angryNow) drawAnger(px + T - (3 * T) / 16, py - dy - (T * 8) / 16);
+          if (manyTalk) drawBubble(px + T / 2, py - dy + low - (T * 6) / 16, now);
+          if (angryNow) drawAnger(px + T - (3 * T) / 16, py - dy + low - (T * 8) / 16);
         } else if (!talkingNow && n.mark !== false) {
           // 怒りの印は 事件の相手と その場の怒っている人。「！」は 事件の相手だけ
-          if (angry) drawAnger(px + T - (6 * T) / 16, py - (T * 10) / 16);
-          else if (eventOf(n)) drawNotice(px + T / 2, py - (T * 13) / 16);
+          if (angry) drawAnger(px + T - (6 * T) / 16, py + low - (T * 10) / 16);
+          else if (eventOf(n)) drawNotice(px + T / 2, py + low - (T * 13) / 16);
         }
         // 目撃者の「？」（まだ 話を聞いていないとき）
         const wc = !talkingNow && witnessCase(n);
-        if (wc && !(save.heard && save.heard[wc.id])) drawAsk(px + T / 2, py - (T * 13) / 16);
+        if (wc && !(save.heard && save.heard[wc.id])) drawAsk(px + T / 2, py + low - (T * 13) / 16);
       }]);
     });
     if (m.traffic && artOf(m).sheet) Life.drawCars(m, list, ctx, artOf(m).sheet, carFrame, cx, cy);
@@ -1072,8 +1063,8 @@
       const low = onStand ? Math.round(((standing.dy || 0) * T) / 16) : 0;
       drawChara('hero', Math.round(hx) - cx, Math.round(hy) - cy - dy + low, save.dir, pose);
       if (mine) {
-        if (manyTalk) drawBubble(Math.round(hx) - cx + T / 2, Math.round(hy) - cy - dy - (T * 15) / 16, now);
-        if (angryLine) drawAnger(Math.round(hx) - cx + T - (3 * T) / 16, Math.round(hy) - cy - dy - (T * 8) / 16);
+        if (manyTalk) drawBubble(Math.round(hx) - cx + T / 2, Math.round(hy) - cy - dy - (T * 23) / 16, now);
+        if (angryLine) drawAnger(Math.round(hx) - cx + T - (3 * T) / 16, Math.round(hy) - cy - dy - T);
       }
     }]);
     list.sort((a, b) => a[0] - b[0]).forEach((e) => e[1]());
