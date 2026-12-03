@@ -27,6 +27,32 @@
   const L = window.LARRY_SCRIPT || {};
   const W = 'ラリー編';
 
+
+  // ---------- ラリーの家の探索（おまけ。台本の「ラリーの家の探索」。場所ごとに 調べると 行が出る） ----------
+  //   名前（台本の ＜…＞）→ 調べる所（faced tile の 範囲）。もとの look と同じ場所なら、もとの文のあとに つなげる
+  const HOUSE_SPOTS = {
+    'ラリーの部屋・ベッドの下': ['floor2', 2, 2, 1, 2], 'ラリーの部屋・サイドボードの引き出し': ['floor2', 3, 2], 'ラリーの部屋・机の引き出し': ['floor2', 5, 2],
+    'ラリーの部屋・本棚の本の間': ['floor2', 1, 3, 2, 3], 'ラリーの部屋・窓': ['floor2', 6, 1],
+    '主寝室・鏡台': ['floor2', 1, 10, 1, 2], '主寝室・ダブルベッド': ['floor2', 4, 7, 2, 3], '主寝室・左のサイドボード': ['floor2', 3, 7, 1, 2], '主寝室・右のサイドボード': ['floor2', 6, 7, 1, 2], '主寝室・洋服ダンス': ['floor2', 1, 8, 2],
+    '予備の部屋・洋服ダンス': ['floor2', 14, 8, 2], '予備の部屋・本棚': ['floor2', 16, 8, 2], '予備の部屋・ベッド': ['floor2', 19, 7, 1, 3], '予備の部屋・サイドボード': ['floor2', 18, 8],
+    'バスルーム・トイレ': ['floor2', 18, 1], 'バスルーム・タオル': ['floor2', 14, 1], 'バスルーム・観葉植物': ['floor2', 19, 2], 'バスルーム・バスタブの足元': ['floor2', 17, 4],
+    '2階廊下・床': ['floor2', 10, 7], '2階廊下・壁': ['floor2', 13, 9], '2階廊下・階段': ['floor2', 8, 11],
+    '居間・暖炉': ['floor1', 5, 8, 2], '居間・テレビ': ['floor1', 3, 8, 2], '居間・ソファ': ['floor1', 2, 12, 3, 2], '居間・ローテーブル': ['floor1', 3, 10, 2, 2], '居間・本棚': ['floor1', 1, 8, 2], '居間・窓': ['floor1', 7, 8, 1, 2],
+    '玄関・ドア': ['floor1', 9, 14, 3], '玄関・マット': ['floor1', 10, 13], '玄関・階段のそばの壁': ['floor1', 8, 2, 1, 3],
+    '台所・冷蔵庫': ['floor1', 14, 2], '台所・蛇口': ['floor1', 15, 2], '台所・食器棚': ['floor1', 16, 2], '台所・バケツ': ['floor1', 17, 3], '台所・窓': ['floor1', 18, 2, 2],
+    'ダイニング・テーブル': ['floor1', 15, 10, 3, 2],
+  };
+  S.maps.floor2.objects.push(['dresser', 1, 10]);   // 主寝室の鏡台（日記の引き出し）
+  Object.entries(L._house || {}).forEach(([key, lines]) => {
+    const sp = HOUSE_SPOTS[key];
+    if (!sp) { console.warn('家の探索: 場所が決まっていない', key); return; }
+    const [map, x, y, w = 1, h = 1] = sp;
+    const m = S.maps[map];
+    const ex = m.looks.find((l) => l.x === x && l.y === y && (l.w || 1) === w && (l.h || 1) === h && l.text);
+    if (ex) { ex.lines = ex.text.map((t) => ['', t]).concat(lines); return; }
+    m.looks.push({ x, y, w, h, lines });
+  });
+
   // ---------- 事件（story: 1。1つの場所に つき 1つ）----------
   //   found: true … 町で 出くわす（しばらく 見つからないと 無線で 知らせる）／ chain: true … 前の 事件の すぐあとに 続く
   //   hint の 無線は 足した 行（台本の 末尾の 一覧に 載せる）
@@ -37,19 +63,20 @@
     { id: 'lr0a', title: 'この町に閉じ込められている', place: 'ラリーの家（2階）。調べる', lines: L.lr0a, groups: L._groups_lr0a, intro: { map: 'floor2', dark: true },
       inspect: { map: 'floor2', need: 3, after: '3つ調べたあと', points: [
         { key: '洗面台', x: 16, y: 1, w: 2 }, { key: 'バスタブまわり', x: 18, y: 4, w: 2, h: 2 }, { key: '廊下の窓', x: 13, y: 3 },
-        { key: 'ベッド', x: 1, y: 2, h: 2 }, { key: '本棚', x: 5, y: 2, w: 2 }, { key: '机', x: 3, y: 3 } ] } },
-    { id: 'lr0b', title: 'バーロー不動産', place: 'メインストリートのバーロー不動産（中）', lines: L.lr0b },
-    { id: 'lr0c', title: '空振り', place: '警察署のラリーの机', lines: L.lr0c, desk: { map: 'police', x: 2, y: 10, w: 2, stand: { x: 2, y: 11, dir: 'up' } } },
-    { id: 'lr0d', time: 'evening', title: 'あきらめろよ', place: 'バー（アイアンホース）', lines: L.lr0d },
-    { id: 'lr0e', title: '名簿', place: '裁判所の受付', lines: L.lr0e },
-    { id: 'lr0e1', title: '着手金', place: '警察署のラリーの机', lines: L.lr0e1, desk: { map: 'police', x: 2, y: 10, w: 2, stand: { x: 2, y: 11, dir: 'up' } } },
-    { id: 'lr0e2', title: '弁護士はいらない', place: 'モール（本屋）', lines: L.lr0e2, gives: { books: ["弁護士はいらない　自分でできる訴訟","法廷で勝つ10の方法","悪い業者と戦う本","はじめての民事裁判","陪審員を味方につける話し方","法律用語の辞典"] } },
-    { id: 'lr0e3', time: 'night', title: '第1章', place: 'ラリーの家（2階の机）', lines: L.lr0e3, groups: L._groups_lr0e3 },
-    { id: 'lr0f', title: 'それどころじゃねえ', place: '警察署のラリーの机（建築士に電話）', lines: L.lr0f, desk: { map: 'police', x: 2, y: 10, w: 2, choice: '建築士に電話をかける', stand: { x: 2, y: 11, dir: 'up' } } },
-    { id: 'lr0g', time: 'night', title: '分け合える', place: 'ラリーの家（1階の居間）。調べる', lines: L.lr0g, groups: L._groups_lr0g, intro: { map: 'floor1' },
+        { key: 'ベッド', x: 2, y: 2, h: 2 }, { key: '本棚', x: 1, y: 3, w: 2, h: 3 }, { key: '机', x: 4, y: 3 } ] } },
+    { id: 'lr0w', chain: true, title: '出勤', place: '警察署（出勤する）', lines: L.lr0w, groups: L._groups_lr0w, enterStart: { map: 'police' }, approach: { map: 'town', x: 50, y: 14, w: 5, h: 2, key: '外に出たとき' } },
+    { id: 'lr0b', chain: true, title: 'バーロー不動産', place: 'メインストリートのバーロー不動産（中）', lines: L.lr0b, groups: L._groups_lr0b, approach: { map: 'town', x: 17, y: 41, w: 5, h: 2, key: '外観' } },
+    { id: 'lr0c', chain: true, radioBy: "ドロシー（無線）", radio: "ラリー、どこほっつき歩いてるの。署に戻りなさい。", title: '空振り', place: '警察署のラリーの机', lines: L.lr0c, desk: { map: 'police', x: 2, y: 10, w: 2, stand: { x: 2, y: 11, dir: 'up' } } },
+    { id: 'lr0d', chain: true, radioBy: "", radio: "（……今夜は、飲まないとやってられない。バーに寄っていこう。）", time: 'evening', title: 'あきらめろよ', place: 'バー（アイアンホース）', lines: L.lr0d },
+    { id: 'lr0e', chain: true, radioBy: "", radio: "（訴えるにしても、やり方が分からない。裁判所で聞いてみよう。）", title: '名簿', place: '裁判所の受付', lines: L.lr0e },
+    { id: 'lr0e1', chain: true, radioBy: "", radio: "（名簿の番号に、署の電話からかけてみよう。）", title: '着手金', place: '警察署のラリーの机', lines: L.lr0e1, desk: { map: 'police', x: 2, y: 10, w: 2, stand: { x: 2, y: 11, dir: 'up' } } },
+    { id: 'lr0e2', chain: true, radioBy: "", radio: "（弁護士を雇う金はない。……自分でやる手はないのか。本屋で調べてみよう。）", title: '弁護士はいらない', place: 'モール（本屋）', lines: L.lr0e2, gives: { books: ["弁護士はいらない　自分でできる訴訟","法廷で勝つ10の方法","悪い業者と戦う本","はじめての民事裁判","陪審員を味方につける話し方","法律用語の辞典"] } },
+    { id: 'lr0e3', chain: true, radioBy: "", radio: "（買った本を読んでみよう。家の机に置いてある。）", time: 'night', title: '第1章', place: 'ラリーの家（2階の机）', lines: L.lr0e3, groups: L._groups_lr0e3, notice: { map: 'floor2', x: 4, y: 3 } },
+    { id: 'lr0f', chain: true, radioBy: "", radio: "（建築士からの返事がない。署の机から、もう一度電話してみよう。）", title: 'それどころじゃねえ', place: '警察署のラリーの机（建築士に電話）', lines: L.lr0f, desk: { map: 'police', x: 2, y: 10, w: 2, choice: '建築士に電話をかける', stand: { x: 2, y: 11, dir: 'up' } } },
+    { id: 'lr0g', chain: true, radioBy: "", radio: "（今夜は、もう家に帰ろう。）", time: 'night', title: '分け合える', place: 'ラリーの家（1階の居間）。調べる', lines: L.lr0g, groups: L._groups_lr0g, intro: { map: 'floor1' },
       inspect: { map: 'floor1', need: 2, after: '2つ調べたあと', points: [
         { key: '手帳', x: 3, y: 10, w: 3, h: 2 }, { key: '封筒', x: 15, y: 10, w: 3, h: 2 }, { key: '台所のバケツ', x: 14, y: 2, w: 3 } ] } },
-    { id: 'lr0h', time: 'night', title: '一人目', place: 'バー（アイアンホース）', lines: L.lr0h },
+    { id: 'lr0h', chain: true, radioBy: "", radio: "（……ひとりで戦うのは無理だ。だれか、一緒にやってくれる人はいないか。バーで聞いてみよう。）", time: 'night', title: '一人目', place: 'バー（アイアンホース）', lines: L.lr0h },
     { id: 'lr1', title: '万引きの苦情', place: 'スーパー（オスカー店長）', radioBy: 'ガイ（車でくる）', radio: first('lr1'), lines: rest('lr1') },
     { id: 'lr2', chain: true, title: '山のトレーラー', place: 'スーパー（となりのガイに話しかける）', stand: { map: 'town', x: 6, y: 7, dir: 'up' }, lines: L.lr2 },
     { id: 'lr3', found: true, title: '父親を待つ', place: 'コーディのトレーラーの中', radioBy: 'ロレッタ（無線）', radio: 'ロレッタよ。仕事じゃないんだけどね。あの山の中のコーディって子、どうなったの？', lines: L.lr3 },
@@ -81,7 +108,7 @@
     const mk = (c) => { const o = Object.assign({ story: 1, chap: W }, c); delete o.lines; delete o.groups; return o; };
     lr.forEach((c) => { S.events[c.id] = { lines: c.lines, groups: c.groups }; byId[c.id] = mk(c); });
     // 並び: 前の 単発 9件 → ラリー編（のこりの 単発4件を まぜる）。第1章（g…）は ここで 外す（データは 残す）
-    const order = ['lr0a', 'lr0b', 'lr0c', 'lr0d', 'lr0e', 'lr0e1', 'lr0e2', 'lr0e3', 'lr0f', 'lr0g', 'lr0h',
+    const order = ['lr0a', 'lr0w', 'lr0b', 'lr0c', 'lr0d', 'lr0e', 'lr0e1', 'lr0e2', 'lr0e3', 'lr0f', 'lr0g', 'lr0h',
       'fishfight', 'cans', 'rabbit', 'book', 'lemonade', 'bigman', 'where', 'cuffs', 'shirt',
       'lr1', 'lr2', 'neighbors', 'lr3', 'ball', 'lr4', 'lr5', 'newspaper', 'lr6a', 'lr6b', 'lr7', 'pupil',
       'lr8', 'lr9', 'lr10', 'lr10a', 'lr10c', 'lr10b', 'lr11', 'lr11b', 'lr11c', 'lr12a', 'lr12', 'lr13', 'lr14a', 'lr14b', 'lr15', 'lr16'];
@@ -123,7 +150,7 @@
     })]);
     // オープニングの人
     npcs('police', [bystander('guy', 'ガイ', ['lr0c', 'lr0f'], 5, 10, 'left', ['ガイ'])]);
-    npcs('court', [{ img: 'clerk', x: 13, y: 4, dir: 'down', name: '書記官', only: 'lr0e' }]);
+    npcs('court', [{ img: 'clerk', x: 13, y: 4, dir: 'down', name: '書記官', cases: ['lr0e'], away: 'shirt', talk: [['ご用ですか？']] }]);   // 受付の書記官（裁判のあいだは 席を外す）
     // 警察署: ロレッタに 話しかけると lr11c
     const maggie = S.maps.police.npcs.find(by('ロレッタ巡査'));
     maggie.cases = (maggie.cases || []).concat(['lr11c']);
@@ -168,7 +195,8 @@
       z.warps.push({ x: 19, y: 40, to: 'realty', tx: 10, ty: 12, dir: 'up' });
       // オープニングで 順に 開く 扉（イベントで 開く所なので 札は出さない）: 不動産屋 lr0a / バー lr0c / 裁判所 lr0d / モール lr0e1
       const doorText = ['（いまは 行く用事がない。）'];
-      [['lr0a', 19, 40], ['lr0c', 101, 40], ['lr0d', 65, 67], ['lr0e1', 19, 71]].forEach(([id, gx, gy]) => z.gates.push({ id, x: gx, y: gy, w: 1, h: 1, event: true, mark: false, text: doorText }));
+      const workText = ['（出勤の時間だ。先に署へ行かないと。）'];
+      [['lr0w', 19, 40], ['lr0c', 101, 40], ['lr0d', 65, 67], ['lr0e1', 19, 71]].forEach(([id, gx, gy]) => z.gates.push({ id, x: gx, y: gy, w: 1, h: 1, event: true, mark: false, text: id === 'lr0w' ? workText : doorText }));
       z.warps.push({ x: 19, y: 71, to: 'mall', tx: 10, ty: 12, dir: 'up' });
       // 町の中の 人（コーディ・ガイ・リアム・ジェイミー）
       const tn = (id, img, name, x, y, dir, o) => z.npcs.push(Object.assign({ img, x, y, dir, name, only: id }, o || {}));
@@ -231,11 +259,11 @@
           bystander('walker', 'バーの客', 'lr8', 7, 10, 'right', ['バーの客']), bystander('gardener', 'バーの客', 'lr8', 13, 8, 'left', ['バーの客']), bystander('postman', 'バーの客', 'lr8', 8, 8, 'down', ['バーの客']),
           cody('lr8', 11, 9, 'left', false),
           // オープニング: ハンク（話しかける人）と 客
-          { img: 'hank', x: 10, y: 7, dir: 'down', name: 'ハンク', only: ['lr0d', 'lr0h'] },
-          bystander('walker', '客（となりの男）', ['lr0d', 'lr0h'], 8, 9, 'right', ['客（となりの男）']),
-          bystander('mom', '客（奥の女）', ['lr0d', 'lr0h'], 12, 9, 'left', ['客（奥の女）']),
-          bystander('gardener', '客（別の男）', 'lr0d', 14, 10, 'left', ['客（別の男）']),
-          bystander('postman', '客（カウンターの端の男）', 'lr0h', 4, 8, 'right', ['客（カウンターの端の男）']),
+          { img: 'hank', x: 10, y: 7, dir: 'down', name: 'ハンク', cases: ['lr0d', 'lr0h'], talk: [['……いらっしゃい。']] },   // バーテンダー。ずっといる
+          Object.assign(bystander('walker', '客（となりの男）', ['lr0d', 'lr0h'], 8, 9, 'right', ['客（となりの男）']), { talk: [['屋根の話なら、もう何度もしたよ。'], ['うちは、もうあきらめてる。']] }),
+          Object.assign(bystander('mom', '客（奥の女）', ['lr0d', 'lr0h'], 12, 9, 'left', ['客（奥の女）']), { talk: [['台所の床がね、また沈んだのよ。'], ['直してもらうたびに、ひどくなるの。']] }),
+          Object.assign(bystander('gardener', '客（別の男）', 'lr0d', 14, 10, 'left', ['客（別の男）']), { talk: [['サンシャイン工務店の名前は、この町じゃ大きな声で出さないほうがいい。']] }),
+          Object.assign(bystander('postman', '客（カウンターの端の男）', 'lr0h', 4, 8, 'right', ['客（カウンターの端の男）']), { talk: [['判事の話は、ここだけにしてくれよ。']] }),
         ],
       };
       // バーロー不動産: カウンターと 机。バーロー
@@ -247,7 +275,7 @@
         ],
         warps: [{ x: 10, y: 13, to: 'town', tx: 19, ty: 41, dir: 'down' }],
         looks: [],
-        npcs: [{ img: 'barlow', x: 10, y: 8, dir: 'down', name: 'バーロー', only: 'lr0b' }],
+        npcs: [{ img: 'barlow', x: 10, y: 5, dir: 'down', name: 'バーロー', cases: ['lr0b'], reach: 3, talk: [['ご用でしたら、どうぞ。']] }],   // カウンターの向こう側。話が終わっても店にいる
       };
       // モール: 左が本屋、右がレンタルビデオ。店員は 1人
       S.maps.mall = {
@@ -277,6 +305,27 @@
         looks: [],
         npcs: [{ img: 'george', x: 8, y: 7, dir: 'down', name: 'ジョージ', only: 'lr14b' }],
       };
+      // 話しかけたときの 一言: 仮の「……」を、その場面で 本人が言うせりふに 置きかえる（言わない人は 一言を 決めておく）
+      const FALLBACK = {
+        'diner|お客さんA|lr5': ['あの警官、声が大きいな。'],
+        'diner|お客さんB|lr5': ['食事のときくらい、静かにしてほしいわね。'],
+        'diner|お客さんC|lr5': ['この町が嫌なら、帰ればいいのに。'],
+        'market|コーディ|lr6b': ['（店員の顔を、ちらちら見ている。）'],
+        'trailer|コーディ|lr9': ['（おびえた顔で、父親の方を見ている。）'],
+      };
+      const seenCount = {};
+      Object.entries(S.maps).forEach(([mk, m]) => (m.npcs || []).forEach((n) => {
+        if (!n.bystander || JSON.stringify(n.talk) !== '[["……"]]') return;
+        const ids = [].concat(n.only || []);
+        const key = mk + '|' + n.name + '|' + ids[0];
+        if (FALLBACK[key]) { n.talk = [FALLBACK[key]]; return; }
+        const said = [];
+        ids.forEach((id) => ((S.events[id] || {}).lines || []).forEach((l) => { if (l[0] === n.name || (n.voice || []).includes(l[0])) said.push(l[1]); }));
+        if (!said.length) return;
+        const i = (seenCount[key] = (seenCount[key] || 0) + 1) - 1;   // 同じ名前が 何人かいるときは ずらす
+        const a = said[i % said.length], b2 = said[(i + 3) % said.length];
+        n.talk = a === b2 ? [[a]] : [[a], [b2]];   // 1行しか言わない人は 同じ文を 2回ならべない
+      }));
     },
   };
 })();

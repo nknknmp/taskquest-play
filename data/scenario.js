@@ -577,8 +577,8 @@ window.SCENARIO = {
         ['kitchen_run', 14, 0],
         // 手前の左: リビング
         ['bookshelf', 1, 6],
-        ['fireplace', 3, 6],
-        ['cabinet', 5, 6],
+        ['tv', 3, 6],             // 北の壁のまん中にテレビ（ソファが向かい合う）
+        ['fireplace', 5, 6],
         ['rug_big', 2, 10],
         ['lowtable', 3, 10],
         ['sofa_set', 2, 12],
@@ -600,7 +600,8 @@ window.SCENARIO = {
       // A ボタンで調べられる場所
       looks: [
         { x: 14, y: 2, text: ['冷蔵庫だ。'] },
-        { x: 3, y: 8, w: 2, text: ['暖炉だ。火はついていない。'] },
+        { x: 3, y: 8, w: 2, text: ['テレビだ。'] },
+        { x: 5, y: 8, w: 2, text: ['暖炉だ。火はついていない。'] },
         { x: 1, y: 8, w: 2, text: ['本棚だ。'] },
       ],
       npcs: [],
@@ -631,13 +632,14 @@ window.SCENARIO = {
         // 下り口は廊下の南のはし。北から入って南へおりる（1階で北へ上った向きのまま出てくる）
         ['stair_down', 8, 11],
         // 奥の左: 自分の部屋
-        ['rug_big', 2, 3],
-        ['bed', 1, 1],
-        ['nightstand', 2, 1],
-        ['bucket', 1, 3],            // 雨漏りを受けるバケツ（ベッドのそば）
-        ['desk', 3, 0],
-        ['chair', 3, 2],
-        ['bookshelf', 5, 0],
+        // 上の壁ぞいに 左から バケツ・ベッド・サイドボード・机。本棚は 部屋の下の方（左）
+        ['rug_big', 3, 3],
+        ['bucket', 1, 2],            // 雨漏りを受けるバケツ
+        ['bed', 2, 1],
+        ['nightstand', 3, 1],
+        ['desk', 4, 0],
+        ['chair', 4, 2],
+        ['bookshelf', 1, 3],
         // 奥の右: バスルーム
         ['towels', 14, 0],
         ['washstand', 16, 0],
@@ -667,9 +669,9 @@ window.SCENARIO = {
         { x: 11, y: 11, to: 'floor1', tx: 10, ty: 5, dir: 'down' },
       ],
       looks: [
-        { x: 1, y: 2, h: 2, text: ['俺のベッドだ。', '大事件を解決する夢を見ていた気がする。'] },
-        { x: 5, y: 2, w: 2, text: ['推理小説がぎっしり並んでいる。', '現実の町も、これくらい事件が起きればなあ。'] },
-        { x: 3, y: 3, text: ['机の上は、都会の事件の新聞の切り抜きだらけだ。'] },
+        { x: 2, y: 2, h: 2, text: ['俺のベッドだ。', '大事件を解決する夢を見ていた気がする。'] },
+        { x: 1, y: 3, w: 2, h: 3, text: ['推理小説がぎっしり並んでいる。', '現実の町も、これくらい事件が起きればなあ。'] },
+        { x: 4, y: 3, text: ['机の上は、都会の事件の新聞の切り抜きだらけだ。'] },
       ],
       npcs: [],
     },
@@ -886,7 +888,7 @@ window.SCENARIO = {
           ],
         },
         {
-          img: 'gus', x: 56, y: 16, dir: 'right', name: 'ガス', cases: ['fishfight'], mark: 'anger', talk: ['……。'],
+          img: 'gus', x: 56, y: 16, dir: 'right', name: 'ガス', cases: ['fishfight'], mark: 'anger', talk: [['だから、俺のマスのほうがでかかった！'], ['60だ！見ろ、これくらいあった！']],
           after: [{
             gate: 'fishfight',
             // パトカーをよけて、歩道の車道寄り（y: 19）を歩いてえさ屋へ
@@ -896,7 +898,7 @@ window.SCENARIO = {
           }],
         },
         {
-          img: 'ray', x: 57, y: 16, dir: 'left', name: 'レイ', cases: ['fishfight'], mark: 'anger', talk: ['……。'],
+          img: 'ray', x: 57, y: 16, dir: 'left', name: 'レイ', cases: ['fishfight'], mark: 'anger', talk: [['写真もないくせに。せいぜい 30センチだね。'], ['その手の幅、さっきより広がってるぞ。']],
           after: [{
             gate: 'fishfight',
             route: [{ x: 58, y: 16, wait: 6000, face: 'down' }, { x: 58, y: 15, wait: 4000, face: 'left' }],

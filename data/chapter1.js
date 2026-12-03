@@ -485,5 +485,5 @@
     l.action = action;
   };
   look('police', 2, 10, 'paper');
-  look('floor2', 1, 2, 'bed');
+  look('floor2', 2, 2, 'bed');   // ベッド（自分の部屋）。調べると寝られる
 })();

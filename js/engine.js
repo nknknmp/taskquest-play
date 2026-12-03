@@ -43,7 +43,7 @@
       // 地図を作り直したとき（version が違う・地図が無い）は場所だけ最初に戻す（ポイントやタスクは残す）
       if (raw.v !== SC.version || !SC.maps[save.map]) Object.assign(save, { v: SC.version, map: SC.start.map, x: SC.start.x, y: SC.start.y });
       // 章が増える前のセーブで次が長い話なら、少し歩くと無線が来る
-      if (raw.day === undefined && !(save.calm > 0)) {
+      if (raw.day === undefined && !raw.slots && !(save.calm > 0)) {
         const next = (SC.cases || []).find((c) => !save.opened[c.id]);
         if (next && next.story) save.calm = 5;
       }
@@ -351,11 +351,44 @@
     dialog.classList.remove('show');
     document.body.classList.remove('talking');
   }
+  // 長い文は 1つの画面に つめこまず、文の切れ目で 分けて 何画面かに する（PAGE_MAX 文字まで）
+  const PAGE_MAX = 54;
+  function splitText(t) {
+    if (typeof t !== 'string' || t.length <= PAGE_MAX) return [t];
+    const m = t.match(/^（([^（）]*)）$/);   // 地の文の かっこは 各画面に つけ直す
+    const wrap = m ? (s) => '（' + s + '）' : (s) => s;
+    const body = m ? m[1] : t;
+    const out = [];
+    let cur = '';
+    const push = (s) => { if (s) out.push(s); };
+    body.split('\n').forEach((para) => {
+      const sentences = para.match(/[^。！？!?…]+[。！？!?…]*[」』）)]*/g) || [para];
+      sentences.forEach((p) => {
+        if ((cur + p).length <= PAGE_MAX) { cur += p; return; }
+        push(cur);
+        cur = '';
+        if (p.length <= PAGE_MAX) { cur = p; return; }
+        // 1文が 長すぎるときは、読点で 分ける
+        (p.match(/[^、，,]+[、，,]?/g) || [p]).forEach((s) => {
+          if ((cur + s).length <= PAGE_MAX) cur += s;
+          else { push(cur); cur = s; }
+        });
+      });
+      push(cur);
+      cur = '';
+    });
+    return out.length ? out.map(wrap) : [t];
+  }
+  const splitLines = (lines) => lines.flatMap((e) => {
+    if (!Array.isArray(e)) return [e];
+    const parts = splitText(e[1]);
+    return parts.map((p, i) => (i === 0 ? [e[0], p].concat(e.slice(2)) : [e[0], p, e[2]]));
+  });
   function say(name, lines, done, who) {
     manyTalk = false;
     angryLine = false;
     lift = 0;
-    talking = { name, lines: [].concat(lines), i: 0, done, who };
+    talking = { name, lines: [].concat(lines).flatMap(splitText), i: 0, done, who };
     render(name, talking.lines[0], null, who);
   }
   function next() {
@@ -463,6 +496,7 @@
   // lines: [[話す人, せりふ], …] → 選ぶ → えらんだ分と end を話しておしまい（save.opened[名前] に残る）
   let angerOn = new Set(); // せりふの 途中から 怒りマークを 出している 人の 名前（事件が 始まる・終わると 空にする）
   function play(lines, done, many) {
+    lines = splitLines(lines);
     let i = 0;
     const step = () => {
       if (i >= lines.length) return done && done();
@@ -700,7 +734,7 @@
       return true;
     }
     // 買った本を置く机（2階）
-    if (save.books && save.map === 'floor2' && x === 3 && y === 3) {
+    if (save.books && save.map === 'floor2' && x === 4 && y === 3) {
       bookDesk();
       return true;
     }
@@ -729,6 +763,26 @@
       }],
       ['やめる', close],
     ]);
+  }
+  // 建物の外観の説明（扉の前に近づいたとき 1度だけ。店に入る前に見せる）
+  function approachStep() {
+    const c = currentCase();
+    if (!c || !c.approach || talking || replaying) return;
+    const a = c.approach;
+    if (save.map !== a.map || !inR(save.x, save.y, a)) return;
+    const seen = (save.intros = save.intros || {});
+    const key = c.id + ':approach';
+    if (seen[key]) return;
+    seen[key] = true;
+    store();
+    play(evGroups(c.id)[a.key] || [], null, false);
+  }
+  // その地図に 入った（ドアから着いた）ら 事件が 始まる（cases の enterStart: { map }）
+  function enterStep(arrived) {
+    const c = currentCase();
+    if (!arrived || !c || !c.enterStart || talking || replaying) return;
+    if (save.map !== c.enterStart.map) return;
+    startEvent(c.id);
   }
   // はじめの地の文（その地図に入ったとき 1度だけ）
   function introStep() {
@@ -784,7 +838,7 @@
     if (talking || replaying) return false;
     save.slots = save.slots || {};
     save.slots.auto = { snap: slotSnap(), meta: slotMeta() };
-    reloadWith(Object.assign(fresh(), { slots: save.slots, earned: save.earned, tasks: save.tasks }));
+    reloadWith(Object.assign(fresh(), { day: 1, slots: save.slots, earned: save.earned, tasks: save.tasks }));
     return true;
   }
 
@@ -836,7 +890,8 @@
     save.busy = false;
     save.today = 0;
     // 朝は少し歩いてから次の事件
-    save.calm = nextCase() ? 6 + Math.floor(Math.random() * 18) : 0;
+    const nx = nextCase();
+    save.calm = nx && !nx.chain ? 6 + Math.floor(Math.random() * 18) : 0;   // つづきの場面（chain）は 待たずに すぐ始まる
     store();
     const dark = document.getElementById('fade');
     dark.classList.add('on');
@@ -845,7 +900,7 @@
       say('', '（' + save.day + '日目の朝だ。）');
     }, 900);
   }
-  function bed() {
+  function bed(look) {
     const sc = searchCase();
     if (sc && save.srch) {
       const m = sc.search.marks;
@@ -856,6 +911,7 @@
       ]);
     }
     if (save.paper) return say('', '（書類を出していないのに寝たら、あしたのロレッタがこわい。）');
+    if (!save.rest && look && look.lines) return play(look.lines, null, false);   // ベッドの下の探索（寝られるときは 寝る選択肢）
     if (!save.rest) return say('', ['俺のベッドだ。', 'まだ寝るには早い。']);
     choose('今日はもう寝る？', [
       ['寝る', () => {
@@ -990,8 +1046,9 @@
     const look = (map().looks || []).find((l) => inRect(x, y, l.x, l.y, l.w || 1, l.h || 1));
     if (look) {
       if (look.action === 'hat') return hatLocker();
-      if (look.action === 'bed') return bed();
+      if (look.action === 'bed') return bed(look);
       if (look.action === 'paper' && save.paper) return offerPaper();
+      if (look.lines) { scene = '調べる'; return play(look.lines, null, false); }   // 家の探索（日記・手紙・古い跡など）
       say('', look.text);
     }
   }
@@ -1064,6 +1121,8 @@
       quietStep();
       searchStep(!!w);
       introStep();
+      approachStep();
+      enterStep(!!w);
       store();
     }
     const d = Pad.held;
@@ -1100,6 +1159,7 @@
     T = sized;
     const indoor = Math.max(2, Math.floor(Math.min(window.innerWidth / (11 * 16), window.innerHeight / (13 * 16))));
     scale = T === 32 ? Math.max(1, Math.floor(indoor / 2)) : indoor;
+    if (/[?&]fullmap/.test(location.search)) scale = 1;   // 開発用: 町全体を 1枚に 描く（?fullmap）
     canvas.width = Math.ceil(window.innerWidth / scale);
     canvas.height = Math.ceil(window.innerHeight / scale);
     ctx.imageSmoothingEnabled = false;
@@ -1328,6 +1388,24 @@
         if (wc && !heardAll(wc)) drawAsk(px + T / 2, py + low - (T * 13) / 16);
       }]);
     });
+    // 調べる所・机の「！」（オープニングで 見逃さないように。調べると 消える）
+    {
+      const cc = currentCase();
+      if (cc && !talking) {
+        const spots = [];
+        if (cc.inspect && save.map === cc.inspect.map) {
+          const done = ((save.insp || {})[cc.id]) || {};
+          cc.inspect.points.forEach((p) => { if (!done[p.key]) spots.push(p); });
+        }
+        if (cc.desk && save.map === cc.desk.map) spots.push(cc.desk);
+        if (cc.notice && save.map === cc.notice.map) spots.push(cc.notice);
+        spots.forEach((p) => {
+          const nx = Math.round((p.x + (p.w || 1) / 2) * T - cx);
+          const ny = Math.round(p.y * T - cy - T * 0.55);
+          list.push([(p.y + (p.h || 1)) * T + 0.2, () => drawNotice(nx, ny)]);
+        });
+      }
+    }
     if (m.traffic && artOf(m).sheet) Life.drawCars(m, list, ctx, artOf(m).sheet, carFrame, cx, cy);
     const pose = walk && p < 0.75 ? (step % 2 ? 1 : 3) : 0;
     list.push([hy + T + 0.1, () => {
@@ -1377,7 +1455,12 @@
 
   Pad.mount(document.getElementById('stage'), pressA);
   // ゲームの はじめ（2階）の 1行。まだ見せていないなら、最初から 暗くしておく
-  { const c0 = currentCase(); if (c0 && c0.intro && c0.intro.dark && !(save.intros || {})[c0.id]) document.getElementById('fade').classList.add('on'); }
+  { const c0 = currentCase(); if (c0 && c0.intro && c0.intro.dark && !(save.intros || {})[c0.id]) {
+      const fd = document.getElementById('fade');
+      fd.style.transition = 'none';          // 最初から 真っ暗（だんだん暗くしない）
+      fd.classList.add('on');
+      requestAnimationFrame(() => requestAnimationFrame(() => { fd.style.transition = ''; }));
+    } }
   setTimeout(introStep, 50);
   // ブラウザは一度さわるまで音を出せない
   ['pointerdown', 'keydown'].forEach((n) => document.addEventListener(n, () => Sound.unlock(), true));
@@ -1386,5 +1469,5 @@
 
   // 動作確認用
   const spot = () => { const c = currentCase(); if (!c) return null; if (c.desk && c.desk.stand) return { map: c.desk.map, x: c.desk.stand.x, y: c.desk.stand.y, dir: c.desk.stand.dir, name: '机' }; const keepMap = save.map; const st = stageOf(c.id); save.map = keepMap; return st && { map: st.key, x: st.x, y: st.y, dir: st.dir, name: st.n.name }; }; // テスト用
-  window.Game = { spot, peek, replay, where, get time() { return timeOfDay(); }, get save() { return save; }, introStep, solveCase, slotList, slotSave, slotLoad, newGame, get talking() { return !!talking; }, get angry() { return angryLine; }, get bubble() { return manyTalk && speakers.length > 0; }, get lift() { return lift; }, get speaking() { return speakers.map((n) => (n === 'hero' ? 'ラリー' : n.name)); }, get cam() { return view && { x: view.x, y: view.y, w: canvas.width, h: canvas.height, scale, t: T }; }, available, buy, pressA, searchStep, store, refresh: showPoints };
+  window.Game = { spot, peek, replay, where, get time() { return timeOfDay(); }, get save() { return save; }, introStep, enterStep, solveCase, slotList, slotSave, slotLoad, newGame, get talking() { return !!talking; }, get angry() { return angryLine; }, get bubble() { return manyTalk && speakers.length > 0; }, get lift() { return lift; }, get speaking() { return speakers.map((n) => (n === 'hero' ? 'ラリー' : n.name)); }, get cam() { return view && { x: view.x, y: view.y, w: canvas.width, h: canvas.height, scale, t: T }; }, available, buy, pressA, searchStep, store, refresh: showPoints };
 })();
