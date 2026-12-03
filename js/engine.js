@@ -91,7 +91,7 @@
     if (!c.radio) return;
     Sound.sfx('point');
     scene = '次の通報の無線';
-    say(c.radioBy || 'ドロシー（無線）', c.radio);
+    say(c.radioBy === undefined ? 'ドロシー（無線）' : c.radioBy, c.radio);   // radioBy: '' は 地の文（話す人なし）
   }
   // 事件が起きた。found の事件はだまって始まる（しばらく見つからなければ無線で知らせる）
   function begin(c) {
@@ -384,11 +384,22 @@
     const parts = splitText(e[1]);
     return parts.map((p, i) => (i === 0 ? [e[0], p].concat(e.slice(2)) : [e[0], p, e[2]]));
   });
+  // 怒っているせりふは、毎回 指定しなくても 自動で 跳ねて 怒りマークが 出る
+  //   ・怒りの印（mark: 'anger'）の人は、いつも 怒っている
+  //   ・「！」が 2つ以上、または「！」と 怒りの言葉（〜だろうが、うるせえ、冗談じゃ…）。地の文と 心の声は 対象外
+  const ANGRY_WORDS = /(だろうが|じゃねえ|じゃねーか|ねえんだよ|ねえよ|やがる|てめえ|ふざけ|うるせ|くそ|クソ|ばかやろ|バカ野郎|なめ|黙れ|出ていけ|冗談じゃ|許さ|いい加減|なんとか言え|ざけんな|おい！|待て！)/;
+  function autoAngry(text, who, name) {
+    if (who && who.some((n) => n && n !== 'hero' && n.mark === 'anger')) return true;
+    if (typeof text !== 'string' || /^（/.test(text) || /心の声|無線/.test(name || '')) return false;
+    const bang = (text.match(/！/g) || []).length;
+    return bang >= 2 || (bang >= 1 && ANGRY_WORDS.test(text));
+  }
   function say(name, lines, done, who) {
     manyTalk = false;
-    angryLine = false;
     lift = 0;
     talking = { name, lines: [].concat(lines).flatMap(splitText), i: 0, done, who };
+    angryLine = autoAngry(talking.lines[0], who, name);
+    lineAt = performance.now();
     render(name, talking.lines[0], null, who);
   }
   function next() {
@@ -397,7 +408,11 @@
     if (performance.now() - shownAt < WAIT_MS) return;
     Sound.sfx('talk');
     talking.i += 1;
-    if (talking.i < talking.lines.length) return render(talking.name, talking.lines[talking.i], null, talking.who);
+    if (talking.i < talking.lines.length) {
+      angryLine = autoAngry(talking.lines[talking.i], talking.who, talking.name);
+      lineAt = performance.now();
+      return render(talking.name, talking.lines[talking.i], null, talking.who);
+    }
     const done = talking.done;
     close();
     if (done) done();
@@ -506,7 +521,7 @@
       if (fx && fx.anger) fx.anger.forEach((n) => angerOn.add(n));
       say(name, [text], step);
       manyTalk = many;
-      angryLine = mood === 'angry';
+      angryLine = mood === 'angry' || (mood !== 'calm' && autoAngry(text, speakersOf(name), name));   // mood: 'calm' で 打ち消せる
       lineAt = performance.now();
     };
     step();
@@ -1038,7 +1053,8 @@
       n.facing = BACK[save.dir];
       Life.setUp(n, save.opened);
       // 話し終わったら少し間をおいて自分の用事に戻る
-      return say(n.name, Life.linesFor(n, save.opened), () => { n.life.until = performance.now() + 1200; }, [n]);
+      say(n.name, Life.linesFor(n, save.opened), () => { n.life.until = performance.now() + 1200; }, [n]);
+      return;
     }
     const g = gateAt(x, y);
     if (g) return tryGate(g);
@@ -1371,7 +1387,7 @@
         if (n.critter) drawCritter(n.critter, px, py);
         else drawChara(n.img, px, py - dy, n.facing || n.dir || 'down', q.frame);
         const low = n.critter ? 0 : -T / 2; // 目印の高さ（人の頭は動物より半マス上）
-        const angry = n.mark === 'anger' && (eventOf(n) || n.bystander);
+        const angry = n.mark === 'anger' && (eventOf(n) || n.bystander || n.alwaysAngry);
         if (mine) {
           // 話している人：吹き出し。怒っているせりふなら跳ねて、怒りの印も点滅
           if (manyTalk) drawBubble(px + T / 2, py - dy + low - (T * 6) / 16, now);
@@ -1388,24 +1404,6 @@
         if (wc && !heardAll(wc)) drawAsk(px + T / 2, py + low - (T * 13) / 16);
       }]);
     });
-    // 調べる所・机の「！」（オープニングで 見逃さないように。調べると 消える）
-    {
-      const cc = currentCase();
-      if (cc && !talking) {
-        const spots = [];
-        if (cc.inspect && save.map === cc.inspect.map) {
-          const done = ((save.insp || {})[cc.id]) || {};
-          cc.inspect.points.forEach((p) => { if (!done[p.key]) spots.push(p); });
-        }
-        if (cc.desk && save.map === cc.desk.map) spots.push(cc.desk);
-        if (cc.notice && save.map === cc.notice.map) spots.push(cc.notice);
-        spots.forEach((p) => {
-          const nx = Math.round((p.x + (p.w || 1) / 2) * T - cx);
-          const ny = Math.round(p.y * T - cy - T * 0.55);
-          list.push([(p.y + (p.h || 1)) * T + 0.2, () => drawNotice(nx, ny)]);
-        });
-      }
-    }
     if (m.traffic && artOf(m).sheet) Life.drawCars(m, list, ctx, artOf(m).sheet, carFrame, cx, cy);
     const pose = walk && p < 0.75 ? (step % 2 ? 1 : 3) : 0;
     list.push([hy + T + 0.1, () => {
@@ -1469,5 +1467,5 @@
 
   // 動作確認用
   const spot = () => { const c = currentCase(); if (!c) return null; if (c.desk && c.desk.stand) return { map: c.desk.map, x: c.desk.stand.x, y: c.desk.stand.y, dir: c.desk.stand.dir, name: '机' }; const keepMap = save.map; const st = stageOf(c.id); save.map = keepMap; return st && { map: st.key, x: st.x, y: st.y, dir: st.dir, name: st.n.name }; }; // テスト用
-  window.Game = { spot, peek, replay, where, get time() { return timeOfDay(); }, get save() { return save; }, introStep, enterStep, solveCase, slotList, slotSave, slotLoad, newGame, get talking() { return !!talking; }, get angry() { return angryLine; }, get bubble() { return manyTalk && speakers.length > 0; }, get lift() { return lift; }, get speaking() { return speakers.map((n) => (n === 'hero' ? 'ラリー' : n.name)); }, get cam() { return view && { x: view.x, y: view.y, w: canvas.width, h: canvas.height, scale, t: T }; }, available, buy, pressA, searchStep, store, refresh: showPoints };
+  window.Game = { spot, peek, replay, where, get time() { return timeOfDay(); }, get save() { return save; }, introStep, enterStep, solveCase, passable: (m, x, y) => { const keep = save.map; save.map = m; const r = passable(x, y); save.map = keep; return r; }, slotList, slotSave, slotLoad, newGame, get talking() { return !!talking; }, get angry() { return angryLine; }, get bubble() { return manyTalk && speakers.length > 0; }, get lift() { return lift; }, get speaking() { return speakers.map((n) => (n === 'hero' ? 'ラリー' : n.name)); }, get cam() { return view && { x: view.x, y: view.y, w: canvas.width, h: canvas.height, scale, t: T }; }, available, buy, pressA, searchStep, store, refresh: showPoints };
 })();
