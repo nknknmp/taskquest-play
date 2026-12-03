@@ -295,10 +295,11 @@
   // いまいる場所（地図の名前とマス）と進み具合
   function where() {
     const now = nextCase();
+    const hatNote = save.hat ? '／制帽をかぶっている' : '';   // 診断用（制帽が いつの間にか かぶっている、というメモの 原因を 確かめる）
     // 書類を出す前・寝る前は次の事件はまだ始まっていない
     const state = save.paper ? '書類を出す前' : save.rest ? '寝る前' : '';
     if (now && state) return (save.day || 1) + '日目・' + TIME_NAMES[timeOfDay()] + '／場所 ' + save.map + ' (' + save.x + ', ' + save.y + ')／' + state + '（次は「' + now.title + '」）';
-    return (save.day || 1) + '日目・' + TIME_NAMES[timeOfDay()] + '／場所 ' + save.map + ' (' + save.x + ', ' + save.y + ')／' + (now ? (save.calm > 0 ? '静かな時間（次は「' : 'いまの事件「') + now.title + (save.calm > 0 ? '」）' : '」') : '事件は全部解決');
+    return (save.day || 1) + '日目・' + TIME_NAMES[timeOfDay()] + '／場所 ' + save.map + ' (' + save.x + ', ' + save.y + ')' + hatNote + '／' + (now ? (save.calm > 0 ? '静かな時間（次は「' : 'いまの事件「') + now.title + (save.calm > 0 ? '」）' : '」') : '事件は全部解決');
   }
   // 画面にいない声には印をつける
   const label = (name) => (/（無線）$/.test(name) ? '📻 ' + name : /^電話の/.test(name) || /^声（/.test(name) ? '📞 ' + name : name === 'テレビ' ? '📺 ' + name : name);
@@ -737,7 +738,9 @@
     if (seen[c.id] || save.map !== c.intro.map) return;
     seen[c.id] = true;
     store();
-    play(SC.events[c.id].lines, null, false);
+    const dark = document.getElementById('fade');
+    if (c.intro.dark) { dark.classList.add('on'); document.body.classList.add('introdark'); }   // 暗いまま 1行 出してから 明るくする（部屋が先に見えない）
+    play(SC.events[c.id].lines, () => { if (c.intro.dark) { dark.classList.remove('on'); document.body.classList.remove('introdark'); } }, false);
   }
 
   // ---------- セーブのスロット ----------
@@ -1373,7 +1376,9 @@
   }
 
   Pad.mount(document.getElementById('stage'), pressA);
-  setTimeout(introStep, 600);   // ゲームの はじめ（2階）の 1行
+  // ゲームの はじめ（2階）の 1行。まだ見せていないなら、最初から 暗くしておく
+  { const c0 = currentCase(); if (c0 && c0.intro && c0.intro.dark && !(save.intros || {})[c0.id]) document.getElementById('fade').classList.add('on'); }
+  setTimeout(introStep, 50);
   // ブラウザは一度さわるまで音を出せない
   ['pointerdown', 'keydown'].forEach((n) => document.addEventListener(n, () => Sound.unlock(), true));
   onResume();

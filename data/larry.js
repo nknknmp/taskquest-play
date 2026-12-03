@@ -34,11 +34,11 @@
   const rest = (id) => L[id].slice(1);
   const lr = [
     // ---------- オープニング（L0a〜L0h）。台本: ラリー編_ゲーム用.txt ----------
-    { id: 'lr0a', title: 'この町に閉じ込められている', place: 'ラリーの家（2階）。調べる', lines: L.lr0a, groups: L._groups_lr0a, intro: { map: 'floor2' },
+    { id: 'lr0a', title: 'この町に閉じ込められている', place: 'ラリーの家（2階）。調べる', lines: L.lr0a, groups: L._groups_lr0a, intro: { map: 'floor2', dark: true },
       inspect: { map: 'floor2', need: 3, after: '3つ調べたあと', points: [
         { key: '洗面台', x: 16, y: 1, w: 2 }, { key: 'バスタブまわり', x: 18, y: 4, w: 2, h: 2 }, { key: '廊下の窓', x: 13, y: 3 },
         { key: 'ベッド', x: 1, y: 2, h: 2 }, { key: '本棚', x: 5, y: 2, w: 2 }, { key: '机', x: 3, y: 3 } ] } },
-    { id: 'lr0b', title: 'バーロー不動産', place: '公園の通りのバーロー不動産（中）', lines: L.lr0b },
+    { id: 'lr0b', title: 'バーロー不動産', place: 'メインストリートのバーロー不動産（中）', lines: L.lr0b },
     { id: 'lr0c', title: '空振り', place: '警察署のラリーの机', lines: L.lr0c, desk: { map: 'police', x: 2, y: 10, w: 2, stand: { x: 2, y: 11, dir: 'up' } } },
     { id: 'lr0d', time: 'evening', title: 'あきらめろよ', place: 'バー（アイアンホース）', lines: L.lr0d },
     { id: 'lr0e', title: '名簿', place: '裁判所の受付', lines: L.lr0e },
@@ -135,6 +135,7 @@
       fill(3, 1, 31, 18, '.');          // 開けた 場所（草）
       fill(3, 7, 34, 10, 'd');          // 土の道（東西）
       fill(31, 10, 34, 20, 'd');        // 土の道（南の 歩道まで）
+      fill(3, 14, 31, 18, 'F');         // 住宅街の通りとの 間は 林に もどす（山の中という感じ）
     },
     zone(z) {
       z.npcs = z.npcs || [];
@@ -160,11 +161,14 @@
       }
       z.objects.push(['bld_mall', 18, 64]);
       // バーロー不動産（モールの東どなり）。ドアは (24, 71)
-      z.objects.push(['bld_realty', 23, 64]);
-      z.warps.push({ x: 24, y: 71, to: 'realty', tx: 10, ty: 12, dir: 'up' });
+      // バーロー不動産は メインストリートの 釣りえさ屋の場所（16, 32）。ドアは (19, 40)
+      for (let i = z.objects.length - 1; i >= 0; i--) if (z.objects[i][0] === 'bld_bait') z.objects.splice(i, 1);
+      dropLook(19, 40);
+      z.objects.push(['bld_realty', 16, 32]);
+      z.warps.push({ x: 19, y: 40, to: 'realty', tx: 10, ty: 12, dir: 'up' });
       // オープニングで 順に 開く 扉（イベントで 開く所なので 札は出さない）: 不動産屋 lr0a / バー lr0c / 裁判所 lr0d / モール lr0e1
       const doorText = ['（いまは 行く用事がない。）'];
-      [['lr0a', 24, 71], ['lr0c', 101, 40], ['lr0d', 65, 67], ['lr0e1', 19, 71]].forEach(([id, gx, gy]) => z.gates.push({ id, x: gx, y: gy, w: 1, h: 1, event: true, mark: false, text: doorText }));
+      [['lr0a', 19, 40], ['lr0c', 101, 40], ['lr0d', 65, 67], ['lr0e1', 19, 71]].forEach(([id, gx, gy]) => z.gates.push({ id, x: gx, y: gy, w: 1, h: 1, event: true, mark: false, text: doorText }));
       z.warps.push({ x: 19, y: 71, to: 'mall', tx: 10, ty: 12, dir: 'up' });
       // 町の中の 人（コーディ・ガイ・リアム・ジェイミー）
       const tn = (id, img, name, x, y, dir, o) => z.npcs.push(Object.assign({ img, x, y, dir, name, only: id }, o || {}));
@@ -190,7 +194,7 @@
       for (let x = 6; x <= 14; x++) { t[2][x] = 'w'; t[3][x] = 'W'; for (let y = 4; y <= 12; y++) t[y][x] = 'f'; }
       t[13][10] = 'm';
       S.maps.trailer = {
-        bgm: 'home',
+        bgm: 'cozy',
         tiles: t.map((r) => r.join('')),
         objects: [
           ['kitchen_run', 6, 2],
@@ -241,13 +245,13 @@
         objects: [
           ['dn_counter', 7, 6], ['desk', 14, 2], ['chair', 14, 4], ['bookshelf', 3, 2], ['bookshelf', 5, 2], ['plant', 2, 11], ['plant', 18, 11], ['doormat', 10, 12],
         ],
-        warps: [{ x: 10, y: 13, to: 'town', tx: 24, ty: 72, dir: 'down' }],
+        warps: [{ x: 10, y: 13, to: 'town', tx: 19, ty: 41, dir: 'down' }],
         looks: [],
         npcs: [{ img: 'barlow', x: 10, y: 8, dir: 'down', name: 'バーロー', only: 'lr0b' }],
       };
       // モール: 左が本屋、右がレンタルビデオ。店員は 1人
       S.maps.mall = {
-        bgm: 'shop',
+        bgm: 'cozy',
         tiles: room(1, 19, 2, 12, 'f'),
         objects: [
           ['bookshelf', 2, 2], ['bookshelf', 4, 2], ['bookshelf', 6, 2], ['bookshelf', 8, 2],

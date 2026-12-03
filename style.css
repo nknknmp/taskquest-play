@@ -15,6 +15,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #16131c; fon
 /* 会話：画面のどこをタップしても 次へ */
 #dialog { position: fixed; top: 0; right: 0; bottom: 0; left: 0; display: none; z-index: 10; touch-action: none; }
 #dialog.show { display: block; }
+body.introdark #dialog { z-index: 16; }   /* はじめの暗転のあいだも 台詞を暗い画面の上に出す */
 #dialog .box { position: absolute; left: 8px; right: 8px; bottom: 12px; background: #fffaf2; border: 3px solid #3a3446; border-radius: 6px; padding: 12px 16px 18px; min-height: 96px; color: #3a3446; }
 #dialog.ready .box::after { content: ''; position: absolute; right: 12px; bottom: 8px; border: 7px solid transparent; border-top: 9px solid #7c5ce0; border-bottom: 0; }
 #dialog .name { font-weight: bold; margin-bottom: 4px; }
