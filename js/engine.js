@@ -740,6 +740,51 @@
     play(SC.events[c.id].lines, null, false);
   }
 
+  // ---------- セーブのスロット ----------
+  // いまのセーブの中（save.slots）に、スロット 1〜3 と「自動」（ロード・はじめから の直前に自動で残す）を持つ。
+  // ポイント（earned・tasks）はスロットに入れない（現実のタスクでためた分は、どのセーブでも同じ）。
+  const MAPNAMES = { floor1: 'ラリーの家（1階）', floor2: 'ラリーの家（2階）', town: '町', police: '警察署', court: '裁判所', diner: 'ダイナー', market: 'スーパー', church: '教会', school: '学校', bar: 'バー', trailer: 'コーディの家', george: 'ジョージの家', realty: 'バーロー不動産', mall: 'モール' };
+  function slotSnap() {
+    const o = JSON.parse(JSON.stringify(save));
+    delete o.slots; delete o.earned; delete o.tasks;
+    return o;
+  }
+  function slotMeta() {
+    const ids = (SC.cases || []).map((c) => c.id);
+    return { at: Date.now(), day: save.day || 1, where: MAPNAMES[save.map] || save.map, time: TIME_NAMES[timeOfDay()], solved: ids.filter((i) => save.opened[i]).length, total: ids.length };
+  }
+  function slotList() {
+    const s = save.slots || {};
+    const out = {};
+    ['1', '2', '3', 'auto'].forEach((k) => { out[k] = s[k] ? s[k].meta : null; });
+    return out;
+  }
+  function slotSave(k) {
+    if (talking || replaying) return false;
+    save.slots = save.slots || {};
+    save.slots[k] = { snap: slotSnap(), meta: slotMeta() };
+    store();
+    return true;
+  }
+  function reloadWith(next) {
+    storage.set(JSON.stringify(next));
+    location.reload();
+  }
+  function slotLoad(k) {
+    const s = save.slots && save.slots[k];
+    if (!s || talking || replaying) return false;
+    save.slots.auto = { snap: slotSnap(), meta: slotMeta() };   // いまの進み具合も残しておく
+    reloadWith(Object.assign(fresh(), s.snap, { slots: save.slots, earned: save.earned, tasks: save.tasks, v: SC.version }));
+    return true;
+  }
+  function newGame() {
+    if (talking || replaying) return false;
+    save.slots = save.slots || {};
+    save.slots.auto = { snap: slotSnap(), meta: slotMeta() };
+    reloadWith(Object.assign(fresh(), { slots: save.slots, earned: save.earned, tasks: save.tasks }));
+    return true;
+  }
+
   // ---------- 探し回る夜（cases の search: { map, call1At, call2At, dawnAt, marks }） ----------
   // 家に帰ると散らかっている。コーディを探して家の中を歩く（外へは出られない）→ しばらくすると外へ出られる。
   // 見つからないまま、家で寝るか、外をうろついて朝になる。save.srch = { phase: 'in' | 'out', steps, out, trailer }
@@ -1336,5 +1381,5 @@
 
   // 動作確認用
   const spot = () => { const c = currentCase(); if (!c) return null; if (c.desk && c.desk.stand) return { map: c.desk.map, x: c.desk.stand.x, y: c.desk.stand.y, dir: c.desk.stand.dir, name: '机' }; const keepMap = save.map; const st = stageOf(c.id); save.map = keepMap; return st && { map: st.key, x: st.x, y: st.y, dir: st.dir, name: st.n.name }; }; // テスト用
-  window.Game = { spot, peek, replay, where, get time() { return timeOfDay(); }, get save() { return save; }, introStep, solveCase, get talking() { return !!talking; }, get angry() { return angryLine; }, get bubble() { return manyTalk && speakers.length > 0; }, get lift() { return lift; }, get speaking() { return speakers.map((n) => (n === 'hero' ? 'ラリー' : n.name)); }, get cam() { return view && { x: view.x, y: view.y, w: canvas.width, h: canvas.height, scale, t: T }; }, available, buy, pressA, searchStep, store, refresh: showPoints };
+  window.Game = { spot, peek, replay, where, get time() { return timeOfDay(); }, get save() { return save; }, introStep, solveCase, slotList, slotSave, slotLoad, newGame, get talking() { return !!talking; }, get angry() { return angryLine; }, get bubble() { return manyTalk && speakers.length > 0; }, get lift() { return lift; }, get speaking() { return speakers.map((n) => (n === 'hero' ? 'ラリー' : n.name)); }, get cam() { return view && { x: view.x, y: view.y, w: canvas.width, h: canvas.height, scale, t: T }; }, available, buy, pressA, searchStep, store, refresh: showPoints };
 })();

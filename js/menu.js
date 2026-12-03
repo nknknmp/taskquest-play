@@ -34,12 +34,58 @@
     const p = panel('メニュー');
     p.appendChild(button('📝 タスク', 'btn wide', () => { message = ''; tasks(); }));
     p.appendChild(button('📁 事件簿', 'btn wide', caseBook));
+    p.appendChild(button('💾 セーブ・はじめから', 'btn wide', () => { saveMsg = ''; confirmKey = ''; saves(); }));
     p.appendChild(button('🗺 地図', 'btn wide', worldMap));
     p.appendChild(button('🛒 お店', 'btn wide', () => { shopMsg = ''; shop(); }));
     const done = window.Memo.list().filter(fixOf).length;
     p.appendChild(button(done ? '✏️ メモ（修正済み ' + done + '件）' : '✏️ メモ', 'btn wide', memos));
     p.appendChild(button(Sound.muted ? '🔇 音：オフ' : '🔊 音：オン', 'btn wide', () => { Sound.setMuted(!Sound.muted); top(); }));
     p.appendChild(button('クレジット', 'btn wide', credits));
+  }
+
+  // セーブ: スロット 1〜3 と「自動」。ロードの前には、いまの進み具合を自動に残す
+  let saveMsg = '';
+  let confirmKey = '';   // 「本当に？」を出しているボタン（'save1' / 'new' など）
+  const slotName = { 1: 'スロット1', 2: 'スロット2', 3: 'スロット3', auto: '自動（ロード・はじめから の直前）' };
+  function metaText(m) {
+    const d = new Date(m.at);
+    const pad = (n) => String(n).padStart(2, '0');
+    return m.day + '日目・' + m.time + '／' + m.where + '／解決 ' + m.solved + ' / ' + m.total + '\n' + (d.getMonth() + 1) + '/' + d.getDate() + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ' に保存';
+  }
+  function saves() {
+    const p = panel('💾 セーブ', top);
+    const list = Game.slotList();
+    p.appendChild(el('p', '', 'いまの場所や進み具合を、スロットに残せます。あとでロードして戻れます。\nロードや「はじめから」の前には、いまの進み具合が「自動」に残ります。'));
+    if (saveMsg) p.appendChild(el('p', 'todo', saveMsg));
+    ['1', '2', '3', 'auto'].forEach((k) => {
+      const m = list[k];
+      const row = el('div', 'caserow');
+      const name = el('span', 'casename', slotName[k]);
+      name.appendChild(el('small', 'note', m ? metaText(m) : '（空き）'));
+      row.appendChild(name);
+      if (k !== 'auto') {
+        const key = 'save' + k;
+        if (confirmKey === key) {
+          row.appendChild(button('上書きする', 'btn again', () => { Game.slotSave(k); saveMsg = slotName[k] + 'に保存しました。'; confirmKey = ''; saves(); }));
+          row.appendChild(button('やめる', 'btn', () => { confirmKey = ''; saves(); }));
+        } else {
+          row.appendChild(button('セーブ', 'btn again', () => {
+            if (m) { confirmKey = key; return saves(); }
+            Game.slotSave(k); saveMsg = slotName[k] + 'に保存しました。'; saves();
+          }));
+        }
+      }
+      if (m) row.appendChild(button('ロード', 'btn again', () => { Game.slotLoad(k); }));
+      p.appendChild(row);
+    });
+    const nw = el('div', 'caserow');
+    nw.appendChild(el('span', 'casename', 'はじめから遊ぶ'));
+    if (confirmKey === 'new') {
+      nw.appendChild(button('はじめから始める', 'btn again', () => { Game.newGame(); }));
+      nw.appendChild(button('やめる', 'btn', () => { confirmKey = ''; saves(); }));
+    } else nw.appendChild(button('はじめから', 'btn again', () => { confirmKey = 'new'; saves(); }));
+    p.appendChild(nw);
+    if (confirmKey === 'new') p.appendChild(el('p', 'todo', 'いまの進み具合は「自動」に残ります。ポイントはそのままです。'));
   }
 
   // 地図: 町全体を小さく描く。いる場所に点、行ける場所の名前、まだ行けない所は暗く
