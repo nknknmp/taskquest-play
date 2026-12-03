@@ -166,10 +166,14 @@
     },
     zone(z) {
       z.npcs = z.npcs || [];
-      // 山への 入口（家と家の すきま）: 白い柵と、かかる木を どかす
+      // 住宅街の 東の 2軒は くっついていて 通り抜けられないので、右の家（house_138 と その車道）を 1マス 右へ
+      for (const o of z.objects) if (/^house_138/.test(o[0])) o[1] += 1;
+      for (const l of z.looks) if (l.y === 13 && l.x >= 89 && l.x <= 98) l.x += 1;
+      // 住宅街（y 18 より北）: 柵は 通りづらくするだけなので、全部 どかす（ユーザー指示）。山への入口に かかる木と、家と家の すきまの 小さい木も
       for (let i = z.objects.length - 1; i >= 0; i--) {
         const [n, ox, oy] = z.objects[i];
-        if (/^fence_picket_white/.test(n) && oy === 7 && (ox === 47 || ox === 66)) z.objects.splice(i, 1);
+        if (/^(fence|recycle_bin|bush|basket_hoop)/.test(n) && oy < 18) z.objects.splice(i, 1);   // 柵・ごみ箱・植え込みは 通り道を ふさぐ
+        else if (/^tree/.test(n) && n !== 'tree_big' && oy >= 4 && oy < 18) z.objects.splice(i, 1);
         else if (/^tree/.test(n) && oy <= 3 && ((ox >= 45 && ox <= 48) || (ox >= 64 && ox <= 67))) z.objects.splice(i, 1);
       }
       // バーの ドア（昼は閉まっている、の 札を はずして 入れるように）／ジョージの 家（れんがの 家）の ドア
@@ -237,8 +241,9 @@
         }
       }
       TRAILERS.forEach(([n, x, y]) => mobj.push([n, x + SX, y + SY]));
-      // 集落への 車の道は、木が おいしげって 通れない（万引きの事件 lr1 が 終わると 木が なくなる）
-      mobj.push(['tree_big', 32, 18, { hideAfter: 'lr1' }], ['tree_big', 35, 18, { hideAfter: 'lr1' }], ['tree_big', 33, 19, { hideAfter: 'lr1' }]);
+      // 集落への 車の道は、木が おいしげって 通れない（万引きの事件 lr1 が 終わると 木が なくなる）。見えないブロックは 置かない。
+      // 木は 根元の 1マス（まん中の 下）だけが 通れないので、道の 3マス（33〜35）に 根元が 横並びに なるように 1マスずつ ずらして 置く
+      [[32, 16], [34, 16], [32, 18], [33, 18], [34, 18]].forEach(([x, y]) => mobj.push(['tree_big', x, y, { hideAfter: 'lr1' }]));
       const md = DOOR(TRAILERS[0]);
       const mwarps = [{ x: md[0] + SX, y: md[1] + SY, to: 'trailer', tx: 10, ty: 12, dir: 'up' }];
       const mlooks = TRAILERS.slice(1).map((t) => { const p = DOOR(t); return { x: p[0] + SX, y: p[1] + SY, text: ['留守のようだ。ドアは閉まっている。'] }; });
@@ -249,7 +254,7 @@
         objects: mobj,
         warps: mwarps,
         looks: mlooks,
-        gates: [{ id: 'lr1', x: 33, y: 19, w: 3, h: 1, event: true, mark: false, hidden: true, text: ['（山の中へ続く 土の道だ。）', '（いまは 行く用事がない。）'] }],
+        gates: [],
         npcs: [
           bystander('cody', 'コーディ', 'lr2', 8, 8, 'down', []),
           bystander('guy', 'ガイ', 'lr2', 10, 10, 'left', ['ガイ']),
