@@ -1,4 +1,4 @@
-// ポイント。アプリでは TaskLog の記録を読む。ブラウザでは ためし用のボタンで増やす。
+// ポイント。アプリでは TaskLog の記録を読む。ブラウザではためし用のボタンで増やす。
 (function () {
   'use strict';
   const BRIDGE = window.Android || null;

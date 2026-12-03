@@ -1,12 +1,12 @@
-// 町で 勝手に 動くもの：道路を走る車と、自分の用事で 歩く人。
-// 何を どこに置くかは data/scenario.js（地図の traffic と、npcs の route）に書く。
+// 町で勝手に動くもの：道路を走る車と、自分の用事で歩く人。
+// 何をどこに置くかは data/scenario.js（地図の traffic と、npcs の route）に書く。
 window.Life = (function () {
   'use strict';
   const CAR_SPEED = 70;     // 町のドット / 秒（1マス 32）
-  const CAR_GAP = 48;       // 前の車との 間
-  const HERO_GAP = 18;      // 主人公の手前で 止まる間
-  const MARGIN = 192;       // 地図の端の 外に 出てから 反対側へ 回る幅
-  const NPC_STEP_MS = 300;  // 人が 1マス歩く時間（主人公より ゆっくり）
+  const CAR_GAP = 48;       // 前の車との間
+  const HERO_GAP = 18;      // 主人公の手前で止まる間
+  const MARGIN = 192;       // 地図の端の外に出てから反対側へ回る幅
+  const NPC_STEP_MS = 300;  // 人が 1マス歩く時間（主人公よりゆっくり）
   const DELTA = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
   const mod = (v, n) => ((v % n) + n) % n;
 
@@ -27,7 +27,7 @@ window.Life = (function () {
         const f = frameOf(c.img);
         const len = f ? f[2] : 160;
         const left = c.x * T;
-        // u: 進む向きに測った 前の端の位置（0 〜 loop）
+        // u: 進む向きに測った前の端の位置（0 〜 loop）
         const front = lane.dir > 0 ? left + len : W - left;
         return { img: c.img, len, flip: c.face !== lane.dir, u: mod(front + MARGIN, W + MARGIN * 2) };
       }),
@@ -39,13 +39,13 @@ window.Life = (function () {
     const p = c.u - MARGIN;
     return lane.dir > 0 ? p - c.len : mapWidth(m) - p;
   };
-  // 人が いるマス [x, y] を、車線の 進む向きの 座標 [後ろ, 前] にする
+  // 人がいるマス [x, y] を、車線の進む向きの座標 [後ろ, 前] にする
   const along = (m, lane, tx) => {
     const T = m.tile;
     const a = lane.dir > 0 ? tx * T : mapWidth(m) - (tx + 1) * T;
     return [a + MARGIN, a + MARGIN + T];
   };
-  // front から target まで 進めるのは あと何ドットか。重なっている（横にいる）ときは 0
+  // front から target まで進めるのはあと何ドットか。重なっている（横にいる）ときは 0
   function room(lane, car, from, to) {
     const rear = car.u - car.len;
     if (mod(to - rear, lane.loop) < car.len + (to - from)) return 0;
@@ -70,7 +70,7 @@ window.Life = (function () {
       });
     });
   }
-  // そのマスに 走っている車が いるか
+  // そのマスに走っている車がいるか
   function carAt(m, tx, ty) {
     const st = traffic.get(m);
     if (!st) return false;
@@ -80,7 +80,7 @@ window.Life = (function () {
       return (tx + 1) * T > left + 6 && tx * T < left + c.len - 6;
     }));
   }
-  // 重なり順の list に 車を足す
+  // 重なり順の list に車を足す
   function drawCars(m, list, ctx, sheet, frameOf, cx, cy) {
     lanesOf(m, frameOf).forEach((lane) => {
       const bottom = (Math.max(...lane.rows) + 1) * m.tile;
@@ -103,8 +103,8 @@ window.Life = (function () {
   }
 
   // ---------- 人 ----------
-  // npc.route: [{ x, y, wait: ミリ秒, face: 向き }] を 順に回る。routeLoop: 2周目から 戻る場所の番号
-  // after の route は 関門が開いたあとの 行き先
+  // npc.route: [{ x, y, wait: ミリ秒, face: 向き }] を順に回る。routeLoop: 2周目から戻る場所の番号
+  // after の route は関門が開いたあとの行き先
   const activeAfter = (n, opened) => (n.after || []).find((a) => opened[a.gate]);
 
   function setUp(n, opened) {
@@ -112,7 +112,7 @@ window.Life = (function () {
     const alt = activeAfter(n, opened);
     n.home = n.home || { x: n.x, y: n.y };
     n.life = { route: n.route || null, loopFrom: n.routeLoop || 0, i: 0, until: 0, walk: null, step: 0, gate: null, said: {} };
-    // 開いたあとの セーブを読んだときは、行き先に もう着いている
+    // 開いたあとのセーブを読んだときは、行き先にもう着いている
     if (alt && alt.route) {
       const from = alt.routeLoop || 0;
       Object.assign(n.life, { route: alt.route, loopFrom: from, i: from, gate: alt.gate });
@@ -125,7 +125,7 @@ window.Life = (function () {
   function updateNpc(n, now, opened, busy, canStep) {
     const s = setUp(n, opened);
     const alt = activeAfter(n, opened);
-    // 遊んでいる最中に 関門が開いた → 自分で 歩きはじめる
+    // 遊んでいる最中に関門が開いた → 自分で歩きはじめる
     if (alt && alt.route && s.gate !== alt.gate) {
       Object.assign(s, { route: alt.route, loopFrom: alt.routeLoop || 0, i: 0, until: now + 400, gate: alt.gate });
     }
@@ -136,7 +136,7 @@ window.Life = (function () {
     if (busy || !s.route || now < s.until) return;
     const t = s.route[s.i];
     if (n.x === t.x && n.y === t.y) {
-      if (s.arrived !== s.i) {            // 着いた：向きを変えて しばらく そこにいる
+      if (s.arrived !== s.i) {            // 着いた：向きを変えてしばらくそこにいる
         s.arrived = s.i;
         if (t.face) n.facing = t.face;
         s.until = now + (t.wait || 0);
@@ -160,11 +160,11 @@ window.Life = (function () {
       n.y = ny;
       return;
     }
-    s.until = now + 600; // ふさがれていたら 少し待つ
+    s.until = now + 600; // ふさがれていたら少し待つ
     n.facing = tries[0] || n.facing;
   }
 
-  // 描くときの 場所（マス単位・小数）と 足の形
+  // 描くときの場所（マス単位・小数）と足の形
   function npcPose(n, now) {
     const s = n.life;
     if (!s || !s.walk) return { x: n.x, y: n.y, frame: 0 };
@@ -176,7 +176,7 @@ window.Life = (function () {
     };
   }
 
-  // 話すたびに 次の話をする。talk は ['…'] か [['…'], ['…']]。一巡したら 最初に戻る
+  // 話すたびに次の話をする。talk は ['…'] か [['…'], ['…']]。一巡したら最初に戻る
   function linesFor(n, opened) {
     const alt = activeAfter(n, opened);
     const talk = alt ? alt.talk : n.talk;
@@ -188,7 +188,7 @@ window.Life = (function () {
     return talk[i % talk.length];
   }
 
-  // 町に来たとき、車が 主人公に 重なっていたら 後ろへ ずらす
+  // 町に来たとき、車が主人公に重なっていたら後ろへずらす
   function clearOf(m, tx, ty, frameOf) {
     lanesOf(m, frameOf).forEach((lane) => {
       if (!lane.rows.includes(ty)) return;

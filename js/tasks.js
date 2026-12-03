@@ -1,13 +1,13 @@
 // ゲーム内のタスク。データはセーブに入れる（save.tasks と save.earned）。
 (function () {
   'use strict';
-  // もらえる pt は タスクごとに決める（はじめは 1）。カテゴリは 並び分けだけ
-  const OLD_PT = { priority: 2, other: 1 }; // pt を持たない 前からのタスクは、前の決まりのまま
+  // もらえる pt はタスクごとに決める（はじめは 1）。カテゴリは並び分けだけ
+  const OLD_PT = { priority: 2, other: 1 }; // pt を持たない前からのタスクは、前の決まりのまま
   const MAX_PT = 99;
-  const MAX_NAME = 12; // カテゴリの名前の 長さ
+  const MAX_NAME = 12; // カテゴリの名前の長さ
   const DEFAULT_CATS = [{ id: 'priority', name: '優先' }, { id: 'other', name: '他' }];
-  // セーブに カテゴリが無ければ 入れる。pt の無い 前からのタスクは、ここで 点を決めて固定する
-  // （あとでカテゴリを移しても 点が変わらないように）
+  // セーブにカテゴリが無ければ入れる。pt の無い前からのタスクは、ここで点を決めて固定する
+  // （あとでカテゴリを移しても点が変わらないように）
   function ready(save) {
     if (!Array.isArray(save.cats) || !save.cats.length) save.cats = DEFAULT_CATS.map((c) => ({ id: c.id, name: c.name }));
     (save.tasks || []).forEach((t) => {
@@ -56,7 +56,7 @@
       if (i < 0 || j < 0 || j >= list.length) return;
       list.splice(j, 0, list.splice(i, 1)[0]);
     },
-    // 消しても タスクは消さない。残ったカテゴリの 先頭へ 移す（最後の1つは 消せない）
+    // 消してもタスクは消さない。残ったカテゴリの先頭へ移す（最後の1つは消せない）
     removeCat(save, id) {
       if (ready(save).length < 2) return false;
       save.cats = save.cats.filter((c) => c.id !== id);
@@ -81,7 +81,7 @@
     remove(save, id) {
       save.tasks = save.tasks.filter((t) => t.id !== id);
     },
-    // チェックして もらったポイントを返す。毎日のタスクは 1日 1回だけ
+    // チェックしてもらったポイントを返す。毎日のタスクは 1日 1回だけ
     check(save, id) {
       const t = save.tasks.find((x) => x.id === id);
       if (!t || this.isDone(t)) return 0;

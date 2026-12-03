@@ -1,6 +1,6 @@
-// 画面のコントローラー（十字キー＋Aボタン）。6souQuest の pad.js を このゲーム用に短くしたもの。
-// ダッシュは 押すたびに 入／切（走っている間 指で押さえ続けなくていい）。
-// PC では矢印キー（WASD も可）で歩き、Enter / スペース / Z が A ボタン。Shift を押している間は ダッシュ。
+// 画面のコントローラー（十字キー＋Aボタン）。6souQuest の pad.js をこのゲーム用に短くしたもの。
+// ダッシュは押すたびに入／切（走っている間指で押さえ続けなくていい）。
+// PC では矢印キー（WASD も可）で歩き、Enter / スペース / Z が A ボタン。Shift を押している間はダッシュ。
 (function () {
   'use strict';
   let held = null;
@@ -28,7 +28,7 @@
     onA = aHandler;
     const wrap = document.createElement('div');
     wrap.className = 'pad-layer';
-    // 矢印は 4つとも同じ形の絵を回して使う（◀▶ の文字は スマホで絵文字になる）
+    // 矢印は 4つとも同じ形の絵を回して使う（◀▶ の文字はスマホで絵文字になる）
     const arrow = '<svg viewBox="0 0 24 24"><path d="M12 5 20 18H4Z"/></svg>';
     wrap.innerHTML = '<div class="pad">' + ['u', 'l', 'r', 'd'].map((d) => '<span class="pad-' + d + '">' + arrow + '</span>').join('') + '</div><button class="pad-dash" aria-label="ダッシュ">ダッシュ</button><button class="pad-a">A</button>';
     container.appendChild(wrap);
@@ -57,7 +57,7 @@
   }
 
   document.addEventListener('keydown', (e) => {
-    // 文字の入力中や メニューを開いている間は 拾わない
+    // 文字の入力中やメニューを開いている間は拾わない
     if ((e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) || document.body.classList.contains('menu-open') || document.body.classList.contains('memo-open')) return;
     if (e.key === 'Shift') shiftHeld = true;
     const d = KEYS[e.key.length === 1 ? e.key.toLowerCase() : e.key];

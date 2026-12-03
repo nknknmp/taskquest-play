@@ -1,0 +1,278 @@
+// ラリー編（漫画『おとなり』の脚本）。台本は ラリー編_ゲーム用.txt。
+//
+// scenario.js・chapter1.js のあと、layout.js のまえに 読みこむ。
+//   ・山中の トレーラー集落（町の 北西の 林を 切り開く）と、トレーラーの 中の 地図
+//   ・（あとで）ラリー編の 事件と せりふ
+// 町の マスは 地図の 左上から 数えた 町全体の 座標（layout.js の 手直しが 済んだ あとの 座標）。
+(function () {
+  'use strict';
+  const S = window.SCENARIO;
+
+  // ---------- 土の道 ----------
+  S.legend.d = { img: 'dirt', mix: [['dirt2', 25], ['dirt3', 25]] };
+
+  // ---------- 山中の トレーラー集落 ----------
+  //   町の 北西（x 3〜30, y 1〜17）の 林を 切り開く。南の歩道（y 18）から 土の道（x 31〜33）を 北へ、
+  //   y 7〜9 の 土の道を 西へ。道の 北に 3軒、南に 3軒。車で 来られる 舗装していない 道（ユーザー指示）
+  //   入口（x 31〜33, y 17）には 門（event: ラリー編の 最初の 事件 lr1 が 解決する まで 入れない。札は 出さない）
+  const TRAILERS = [
+    ['trailer_a', 4, 1],   // コーディの 家（ドアは (6, 5)）
+    ['trailer_b', 13, 1],
+    ['trailer_e', 22, 1],
+    ['trailer_d', 4, 10],
+    ['trailer_f', 14, 10],
+    ['trailer_c', 23, 10],
+  ];
+  const DOOR = (t) => [t[1] + 2, t[2] + 4];   // ドアの マス（絵の 左から 3マス目、上から 5段目）
+  const L = window.LARRY_SCRIPT || {};
+  const W = 'ラリー編';
+
+  // ---------- 事件（story: 1。1つの場所に つき 1つ）----------
+  //   found: true … 町で 出くわす（しばらく 見つからないと 無線で 知らせる）／ chain: true … 前の 事件の すぐあとに 続く
+  //   hint の 無線は 足した 行（台本の 末尾の 一覧に 載せる）
+  const first = (id) => L[id][0][1];
+  const rest = (id) => L[id].slice(1);
+  const lr = [
+    // ---------- オープニング（L0a〜L0h）。台本: ラリー編_ゲーム用.txt ----------
+    { id: 'lr0a', title: 'この町に閉じ込められている', place: 'ラリーの家（2階）。調べる', lines: L.lr0a, groups: L._groups_lr0a, intro: { map: 'floor2' },
+      inspect: { map: 'floor2', need: 3, after: '3つ調べたあと', points: [
+        { key: '洗面台', x: 16, y: 1, w: 2 }, { key: 'バスタブまわり', x: 18, y: 4, w: 2, h: 2 }, { key: '廊下の窓', x: 13, y: 3 },
+        { key: 'ベッド', x: 1, y: 2, h: 2 }, { key: '本棚', x: 5, y: 2, w: 2 }, { key: '机', x: 3, y: 3 } ] } },
+    { id: 'lr0b', title: 'バーロー不動産', place: '公園の通りのバーロー不動産（中）', lines: L.lr0b },
+    { id: 'lr0c', title: '空振り', place: '警察署のラリーの机', lines: L.lr0c, desk: { map: 'police', x: 2, y: 10, w: 2, stand: { x: 2, y: 11, dir: 'up' } } },
+    { id: 'lr0d', time: 'evening', title: 'あきらめろよ', place: 'バー（アイアンホース）', lines: L.lr0d },
+    { id: 'lr0e', title: '名簿', place: '裁判所の受付', lines: L.lr0e },
+    { id: 'lr0e1', title: '着手金', place: '警察署のラリーの机', lines: L.lr0e1, desk: { map: 'police', x: 2, y: 10, w: 2, stand: { x: 2, y: 11, dir: 'up' } } },
+    { id: 'lr0e2', title: '弁護士はいらない', place: 'モール（本屋）', lines: L.lr0e2, gives: { books: ["弁護士はいらない　自分でできる訴訟","法廷で勝つ10の方法","悪い業者と戦う本","はじめての民事裁判","陪審員を味方につける話し方","法律用語の辞典"] } },
+    { id: 'lr0e3', time: 'night', title: '第1章', place: 'ラリーの家（2階の机）', lines: L.lr0e3, groups: L._groups_lr0e3 },
+    { id: 'lr0f', title: 'それどころじゃねえ', place: '警察署のラリーの机（建築士に電話）', lines: L.lr0f, desk: { map: 'police', x: 2, y: 10, w: 2, choice: '建築士に電話をかける', stand: { x: 2, y: 11, dir: 'up' } } },
+    { id: 'lr0g', time: 'night', title: '分け合える', place: 'ラリーの家（1階の居間）。調べる', lines: L.lr0g, groups: L._groups_lr0g, intro: { map: 'floor1' },
+      inspect: { map: 'floor1', need: 2, after: '2つ調べたあと', points: [
+        { key: '手帳', x: 3, y: 10, w: 3, h: 2 }, { key: '封筒', x: 15, y: 10, w: 3, h: 2 }, { key: '台所のバケツ', x: 14, y: 2, w: 3 } ] } },
+    { id: 'lr0h', time: 'night', title: '一人目', place: 'バー（アイアンホース）', lines: L.lr0h },
+    { id: 'lr1', title: '万引きの苦情', place: 'スーパー（オスカー店長）', radioBy: 'ガイ（車でくる）', radio: first('lr1'), lines: rest('lr1') },
+    { id: 'lr2', chain: true, title: '山のトレーラー', place: 'スーパー（となりのガイに話しかける）', stand: { map: 'town', x: 6, y: 7, dir: 'up' }, lines: L.lr2 },
+    { id: 'lr3', found: true, title: '父親を待つ', place: 'コーディのトレーラーの中', radioBy: 'ロレッタ（無線）', radio: 'ロレッタよ。仕事じゃないんだけどね。あの山の中のコーディって子、どうなったの？', lines: L.lr3 },
+    { id: 'lr4', found: true, title: 'もう一度訪ねる', place: 'コーディのトレーラーの中', radioBy: 'ロレッタ（無線）', radio: 'ロレッタよ。ねえ、コーディって子のお父さんは、もう帰ってきたの？', lines: L.lr4 },
+    { id: 'lr5', chain: true, title: 'レストラン', place: 'ダイナー', radioBy: '', radio: '（ラリーはコーディを連れて、ダイナーへ行くことにした。）', lines: L.lr5 },
+    { id: 'lr6a', chain: true, title: '掃除用具を貸す', place: 'ラリーの家（1階）', radioBy: '', radio: first('lr6a'), lines: rest('lr6a') },
+    { id: 'lr6b', chain: true, title: '一緒に買い物', place: 'スーパー', radioBy: '', radio: L._radio_lr6b, lines: L.lr6b },
+    { id: 'lr7', title: '床が抜けた', place: 'コーディのトレーラーの中', lines: L.lr7 },  // 洗剤を買ったあと。行き先は 明らかなので 無線は なし
+    { id: 'lr8', found: true, title: 'バー「アイアンホース」', place: 'バーの中（メインストリートの東）', radioBy: 'ロレッタ（無線）', radio: 'ロレッタよ。コーディのお父さん、まだ見つからないの？夜になれば、バーにでもいるんじゃない？', lines: L.lr8 },
+    { id: 'lr9', chain: true, title: '父親の帰宅', place: 'コーディのトレーラーの中', radioBy: '', radio: first('lr9'), lines: rest('lr9') },
+    { id: 'lr10a', time: 'night', title: '散らかった夜', place: 'ラリーの家（探し回る）', lines: L.lr10a, search: { map: 'floor1', call1At: 12, call2At: 30, dawnAt: 70, wake: { map: 'floor2', x: 4, y: 4 }, marks: L._search_lr10a } },
+    { id: 'lr10c', time: 'evening', endsDay: true, endsMsg: '（今日はもう寝よう。2階のベッドで寝られる。）', title: '説教', place: 'ラリーの家（コーディに話しかける）', lines: L.lr10c },
+    { id: 'lr10b', time: 'morning', title: '今日の行き先', place: 'ラリーの家（コーディに話しかける）', lines: L.lr10b },
+    { id: 'lr10', chain: true, title: 'ラリーの家の夜', place: 'ラリーの家（1階）', radioBy: '', radio: first('lr10'), lines: rest('lr10') },
+    { id: 'lr11', time: 'night', title: '教会の爆発', place: '教会の前（メインストリートの西）', lines: L.lr11 },
+    { id: 'lr11b', chain: true, title: 'コーディの説明', place: 'ラリーの家（1階）', radioBy: '', radio: first('lr11b'), lines: rest('lr11b') },
+    { id: 'lr11c', chain: true, title: '署での伝聞', place: '警察署（ロレッタ）', radioBy: '', radio: L._radio_lr11c, lines: L.lr11c },
+    { id: 'lr12a', title: 'パーティの招待状', place: 'ラリーの家（コーディに話しかける）', lines: L.lr12a },
+    { id: 'lr12', title: 'ホームパーティ', place: 'リアムの家（住宅の通り）', lines: L.lr12 },
+    { id: 'lr13', time: 'night', title: '片付けない居候', place: 'ラリーの家（1階）', lines: L.lr13 },
+    { id: 'lr14a', chain: true, title: '車の中', place: 'ラリーの家の前の通り', radioBy: '', radio: first('lr14a'), lines: rest('lr14a') },
+    { id: 'lr14b', chain: true, title: 'ジョージの部屋', place: 'ジョージの家（住宅の通りのれんがの家）', radioBy: '', radio: L._radio_lr14b, lines: L.lr14b },
+    { id: 'lr15', title: '一週間後', place: 'ラリーの家（コーディに話しかける）', lines: L.lr15 },
+    { id: 'lr16', found: true, title: '暇つぶし', place: 'コーディのトレーラーの中', radioBy: 'ロレッタ（無線）', radio: 'ロレッタよ。暇でしょ？あの山の子、元気にしてるのかしら。気になるわ。', lines: L.lr16 },
+  ];
+  if (L.lr1) {
+    const byId = {};
+    S.cases.forEach((c) => { byId[c.id] = c; });
+    const mk = (c) => { const o = Object.assign({ story: 1, chap: W }, c); delete o.lines; delete o.groups; return o; };
+    lr.forEach((c) => { S.events[c.id] = { lines: c.lines, groups: c.groups }; byId[c.id] = mk(c); });
+    // 並び: 前の 単発 9件 → ラリー編（のこりの 単発4件を まぜる）。第1章（g…）は ここで 外す（データは 残す）
+    const order = ['lr0a', 'lr0b', 'lr0c', 'lr0d', 'lr0e', 'lr0e1', 'lr0e2', 'lr0e3', 'lr0f', 'lr0g', 'lr0h',
+      'fishfight', 'cans', 'rabbit', 'book', 'lemonade', 'bigman', 'where', 'cuffs', 'shirt',
+      'lr1', 'lr2', 'neighbors', 'lr3', 'ball', 'lr4', 'lr5', 'newspaper', 'lr6a', 'lr6b', 'lr7', 'pupil',
+      'lr8', 'lr9', 'lr10', 'lr10a', 'lr10c', 'lr10b', 'lr11', 'lr11b', 'lr11c', 'lr12a', 'lr12', 'lr13', 'lr14a', 'lr14b', 'lr15', 'lr16'];
+    S.cases = order.map((id) => byId[id]);
+    // 序盤の事件の前に、ロレッタの私用の雑談無線が1本ずつ入る（コーディが出る前から、こういう人にしておく）
+    (L._chat || []).forEach((t, i) => { const c = byId[['fishfight', 'cans', 'rabbit', 'book', 'lemonade', 'bigman'][i]]; if (c) c.chat = t; });
+  }
+
+  // ---------- 人（建物の 中。町の 中は 下の zone で 足す） ----------
+  const npcs = (map, list) => list.forEach((n) => S.maps[map].npcs.push(n));
+  const by = (name, extra) => (n) => n.name === name && !n.only && (!extra || extra(n));
+  const cody = (id, x, y, dir, target) => Object.assign({ img: 'cody', x, y, dir: dir || 'down', name: 'コーディ', only: id }, target ? {} : { bystander: true, mark: false, talk: [['……']] });
+  const bystander = (img, name, id, x, y, dir, voice) => ({ img, x, y, dir: dir || 'down', name, voice: voice || [], only: id, bystander: true, mark: false, talk: [['……']] });
+  if (L.lr1) {
+    // スーパー: 店主（オスカー店長）に 話しかけると lr1。ガイは そばに いる
+    const oscar = S.maps.market.npcs.find(by('オスカー店長'));
+    oscar.cases = (oscar.cases || []).concat(['lr1']);
+    oscar.voice = (oscar.voice || []).concat('店主');
+    npcs('market', [
+      bystander('guy', 'ガイ', 'lr1', 11, 5, 'left', ['ガイ']),
+      { img: 'guy', x: 11, y: 5, dir: 'left', name: 'ガイ', voice: ['ガイ'], only: 'lr2' },
+      { img: 'bookman', x: 10, y: 10, dir: 'down', name: 'バイトの店員', voice: ['店員'], only: 'lr6b' },
+      cody('lr6b', 11, 10, 'left', false),
+    ]);
+    // ダイナー: コーディに 話しかけると lr5。ウェイトレスと お客さん3人（怒りマークが ふえる）
+    npcs('diner', [
+      cody('lr5', 10, 10, 'down', true),
+      bystander('betty', 'ウェイトレス', 'lr5', 12, 10, 'left', ['店員']),
+      bystander('norm', 'お客さんA', 'lr5', 6, 10, 'right'),
+      bystander('sal', 'お客さんB', 'lr5', 14, 7, 'down'),
+      bystander('gus', 'お客さんC', 'lr5', 16, 10, 'left'),
+    ]);
+    // ラリーの家: コーディが いる
+    ['lr6a', 'lr10', 'lr10c', 'lr10b', 'lr11b', 'lr12a', 'lr13'].forEach((id) => npcs('floor1', [cody(id, 10, 9, 'down', true)]));
+    // lr15: コーディは 居間で ものを 集めて 歩き回っている（話しかけると 始まる）
+    npcs('floor1', [Object.assign(cody('lr15', 2, 9, 'down', true), {
+      walking: true,
+      route: [{ x: 2, y: 9, wait: 1600, face: 'down' }, { x: 5, y: 9, wait: 1600, face: 'down' }, { x: 6, y: 11, wait: 1800, face: 'left' }, { x: 2, y: 10, wait: 1600, face: 'up' }],
+    })]);
+    // オープニングの人
+    npcs('police', [bystander('guy', 'ガイ', ['lr0c', 'lr0f'], 5, 10, 'left', ['ガイ'])]);
+    npcs('court', [{ img: 'clerk', x: 13, y: 4, dir: 'down', name: '書記官', only: 'lr0e' }]);
+    // 警察署: ロレッタに 話しかけると lr11c
+    const maggie = S.maps.police.npcs.find(by('ロレッタ巡査'));
+    maggie.cases = (maggie.cases || []).concat(['lr11c']);
+  }
+
+  S.larry = {
+    ground(g) {
+      const fill = (x0, y0, x1, y1, c) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) g[y][x] = c; };
+      fill(3, 1, 31, 18, '.');          // 開けた 場所（草）
+      fill(3, 7, 34, 10, 'd');          // 土の道（東西）
+      fill(31, 10, 34, 20, 'd');        // 土の道（南の 歩道まで）
+    },
+    zone(z) {
+      z.npcs = z.npcs || [];
+      TRAILERS.forEach(([n, x, y]) => z.objects.push([n, x, y]));
+      z.gates.push({ id: 'lr1', x: 31, y: 17, w: 3, h: 1, event: true, mark: false, text: ['（山の中へ続く 土の道だ。）', '（いまは 行く用事がない。）'] });
+      // コーディの 家（trailer_a）に 入る
+      const d = DOOR(TRAILERS[0]);
+      z.warps.push({ x: d[0], y: d[1], to: 'trailer', tx: 10, ty: 12, dir: 'up' });
+      // バーの ドア（昼は閉まっている、の 札を はずして 入れるように）／ジョージの 家（れんがの 家）の ドア
+      const dropLook = (x, y) => { const i = z.looks.findIndex((l) => l.x === x && l.y === y); if (i >= 0) z.looks.splice(i, 1); };
+      dropLook(101, 40); dropLook(41, 13);
+      z.warps.push({ x: 101, y: 40, to: 'bar', tx: 10, ty: 12, dir: 'up' });
+      z.warps.push({ x: 41, y: 13, to: 'george', tx: 10, ty: 12, dir: 'up' });
+      // モール（本屋とレンタルビデオ）。公園の南の空き地。ドアは (19, 71)
+      // 空き地に置いてあった小物（ベンチなど）は、建物にかかるものをどかす
+      const T0 = window.TOWN && window.TOWN.f;
+      for (let i = z.objects.length - 1; i >= 0; i--) {
+        const [n, ox, oy] = z.objects[i];
+        const f = T0 && T0[n];
+        const ow = f ? Math.ceil(f[2] / 32) : 1, oh = f ? Math.ceil(f[3] / 32) : 1;
+        if (n === 'tree_big' || n === 'bball_court' || n === 'play_fort' || n === 'play_slide') continue;
+        if (ox < 28 && ox + ow > 18 && oy < 72 && oy + oh > 64) z.objects.splice(i, 1);
+      }
+      z.objects.push(['bld_mall', 18, 64]);
+      // バーロー不動産（モールの東どなり）。ドアは (24, 71)
+      z.objects.push(['bld_realty', 23, 64]);
+      z.warps.push({ x: 24, y: 71, to: 'realty', tx: 10, ty: 12, dir: 'up' });
+      // オープニングで 順に 開く 扉（イベントで 開く所なので 札は出さない）: 不動産屋 lr0a / バー lr0c / 裁判所 lr0d / モール lr0e1
+      const doorText = ['（いまは 行く用事がない。）'];
+      [['lr0a', 24, 71], ['lr0c', 101, 40], ['lr0d', 65, 67], ['lr0e1', 19, 71]].forEach(([id, gx, gy]) => z.gates.push({ id, x: gx, y: gy, w: 1, h: 1, event: true, mark: false, text: doorText }));
+      z.warps.push({ x: 19, y: 71, to: 'mall', tx: 10, ty: 12, dir: 'up' });
+      // 町の中の 人（コーディ・ガイ・リアム・ジェイミー）
+      const tn = (id, img, name, x, y, dir, o) => z.npcs.push(Object.assign({ img, x, y, dir, name, only: id }, o || {}));
+      const tby = (id, img, name, x, y, dir, voice) => z.npcs.push(bystander(img, name, id, x, y, dir, voice));
+      z.npcs.push(bystander('cody', 'コーディ', 'lr2', 6, 6, 'down', []));
+      tby('lr2', 'guy', 'ガイ', 8, 8, 'left', ['ガイ']);
+      tn('lr11', 'cody', 'コーディ', 9, 41, 'down');
+      tby('lr11', 'liam', 'リアム', 7, 41, 'right', ['リアム']);
+      tn('lr12', 'cody', 'コーディ', 53, 15, 'down');
+      tby('lr12', 'jamie', 'ジェイミー', 55, 15, 'left', ['ジェイミー']);
+      tn('lr14a', 'cody', 'コーディ', 50, 16, 'down');
+      // ほかの 5軒は 留守
+      TRAILERS.slice(1).forEach((t) => {
+        const p = DOOR(t);
+        z.looks.push({ x: p[0], y: p[1], text: ['留守のようだ。ドアは閉まっている。'] });
+      });
+    },
+    after() {
+      const exitTo = DOOR(TRAILERS[0]);
+      // コーディの トレーラーの 中（小さな 部屋を 画面の まん中に）
+      const W = 21, H = 15;
+      const t = Array.from({ length: H }, () => Array(W).fill('x'));
+      for (let x = 6; x <= 14; x++) { t[2][x] = 'w'; t[3][x] = 'W'; for (let y = 4; y <= 12; y++) t[y][x] = 'f'; }
+      t[13][10] = 'm';
+      S.maps.trailer = {
+        bgm: 'home',
+        tiles: t.map((r) => r.join('')),
+        objects: [
+          ['kitchen_run', 6, 2],
+          ['table', 8, 7], ['chair', 7, 8], ['chair', 11, 8],
+          ['bed', 14, 6], ['dresser', 13, 4], ['plant', 6, 11],
+          ['doormat', 10, 12],
+        ],
+        warps: [{ x: 10, y: 13, to: 'town', tx: exitTo[0], ty: exitTo[1] + 1, dir: 'down' }],
+        looks: [],
+        npcs: [
+          cody('lr3', 10, 6, 'down', true), cody('lr4', 10, 6, 'down', true), cody('lr7', 10, 6, 'down', true), cody('lr16', 10, 6, 'down', true),
+          { img: 'arthur', x: 10, y: 6, dir: 'down', name: 'アーサー', only: 'lr9' }, cody('lr9', 11, 6, 'left', false),
+        ],
+      };
+      // 部屋の 地図を 作る道具（小さな 部屋を 画面の まん中に）
+      const room = (x0, x1, y0, y1, floor) => {
+        const g = Array.from({ length: H }, () => Array(W).fill('x'));
+        for (let x = x0; x <= x1; x++) { g[y0][x] = 'w'; g[y0 + 1][x] = 'W'; for (let y = y0 + 2; y <= y1; y++) g[y][x] = floor; }
+        g[y1 + 1][10] = 'm';
+        return g.map((r) => r.join(''));
+      };
+      // バー（アイアンホース）: カウンターと ブース。カイルと 客
+      S.maps.bar = {
+        bgm: 'shop',
+        tiles: room(2, 18, 2, 12, 'f'),
+        objects: [
+          ['dn_counter', 3, 4], ['dn_stool', 4, 6], ['dn_stool', 6, 6], ['dn_stool', 8, 6], ['dn_stool', 10, 6], ['dn_stool', 12, 6],
+          ['dn_booth', 3, 9], ['dn_booth', 14, 9], ['dn_jukebox', 17, 4], ['plant', 2, 11], ['doormat', 10, 12],
+        ],
+        warps: [{ x: 10, y: 13, to: 'town', tx: 101, ty: 41, dir: 'down' }],
+        looks: [],
+        npcs: [
+          { img: 'kyle', x: 10, y: 9, dir: 'down', name: 'カイル', only: 'lr8' },
+          bystander('walker', 'バーの客', 'lr8', 7, 10, 'right', ['バーの客']), bystander('gardener', 'バーの客', 'lr8', 13, 8, 'left', ['バーの客']), bystander('postman', 'バーの客', 'lr8', 8, 8, 'down', ['バーの客']),
+          cody('lr8', 11, 9, 'left', false),
+          // オープニング: ハンク（話しかける人）と 客
+          { img: 'hank', x: 10, y: 7, dir: 'down', name: 'ハンク', only: ['lr0d', 'lr0h'] },
+          bystander('walker', '客（となりの男）', ['lr0d', 'lr0h'], 8, 9, 'right', ['客（となりの男）']),
+          bystander('mom', '客（奥の女）', ['lr0d', 'lr0h'], 12, 9, 'left', ['客（奥の女）']),
+          bystander('gardener', '客（別の男）', 'lr0d', 14, 10, 'left', ['客（別の男）']),
+          bystander('postman', '客（カウンターの端の男）', 'lr0h', 4, 8, 'right', ['客（カウンターの端の男）']),
+        ],
+      };
+      // バーロー不動産: カウンターと 机。バーロー
+      S.maps.realty = {
+        bgm: 'shop',
+        tiles: room(2, 18, 2, 12, 'f'),
+        objects: [
+          ['dn_counter', 7, 6], ['desk', 14, 2], ['chair', 14, 4], ['bookshelf', 3, 2], ['bookshelf', 5, 2], ['plant', 2, 11], ['plant', 18, 11], ['doormat', 10, 12],
+        ],
+        warps: [{ x: 10, y: 13, to: 'town', tx: 24, ty: 72, dir: 'down' }],
+        looks: [],
+        npcs: [{ img: 'barlow', x: 10, y: 8, dir: 'down', name: 'バーロー', only: 'lr0b' }],
+      };
+      // モール: 左が本屋、右がレンタルビデオ。店員は 1人
+      S.maps.mall = {
+        bgm: 'shop',
+        tiles: room(1, 19, 2, 12, 'f'),
+        objects: [
+          ['bookshelf', 2, 2], ['bookshelf', 4, 2], ['bookshelf', 6, 2], ['bookshelf', 8, 2],
+          ['table', 4, 7],
+          ['sm_shelf_a', 12, 2], ['sm_shelf_b', 14, 2], ['sm_shelf_c', 16, 2], ['sm_shelf_d', 18, 2],
+          ['dn_counter', 12, 8], ['plant', 1, 11], ['plant', 19, 11], ['doormat', 10, 12],
+        ],
+        warps: [{ x: 10, y: 13, to: 'town', tx: 19, ty: 72, dir: 'down' }],
+        looks: [
+          { x: 2, y: 4, w: 8, text: ['本棚だ。法律・実用の札が下がっている。'] },
+          { x: 12, y: 4, w: 8, text: ['レンタルビデオの棚だ。'] },
+        ],
+        npcs: [{ img: 'bookman', x: 11, y: 9, dir: 'down', name: 'モールの店員', voice: ['店員'], only: 'lr0e2', stay: true, talk: [['いらっしゃいませ。']] }],
+      };
+      // ジョージの 部屋（れんがの 家）
+      S.maps.george = {
+        bgm: 'home',
+        tiles: room(5, 15, 2, 12, 'f'),
+        objects: [
+          ['bed', 6, 4], ['desk', 8, 2], ['chair', 9, 4], ['bookshelf', 11, 2], ['rug_big', 8, 8], ['plant', 14, 4], ['doormat', 10, 12],
+        ],
+        warps: [{ x: 10, y: 13, to: 'town', tx: 41, ty: 14, dir: 'down' }],
+        looks: [],
+        npcs: [{ img: 'george', x: 8, y: 7, dir: 'down', name: 'ジョージ', only: 'lr14b' }],
+      };
+    },
+  };
+})();

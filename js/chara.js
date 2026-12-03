@@ -1,5 +1,5 @@
-// 人の ドット絵（1コマ 32×32）。絵は tools/build_chara.py が キャラチップから 作る（js/charachips.js）。
-// シートは 横に 歩き1・立ち・歩き2、縦に 下・左・右・上。
+// 人のドット絵（1コマ 32×32）。絵は tools/build_chara.py がキャラチップから作る（js/charachips.js）。
+// シートは横に歩き1・立ち・歩き2、縦に下・左・右・上。
 (function () {
   'use strict';
   const ROW = { down: 0, left: 1, right: 2, up: 3 };

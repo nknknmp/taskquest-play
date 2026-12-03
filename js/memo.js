@@ -1,6 +1,6 @@
-// あそびながら残す メモ（ここを直したい、など）。セーブとは別に この端末に残る（「最初から」でも消えない）。
-// 保存すると 作者の Google フォームにも 送る（公開ページから開いたときだけ。回答は スプレッドシートにたまる）。
-// ≡ の「メモ」で 見返して、まとめてコピーもできる。
+// あそびながら残すメモ（ここを直したい、など）。セーブとは別にこの端末に残る（「最初から」でも消えない）。
+// 保存すると作者の Google フォームにも送る（公開ページから開いたときだけ。回答はスプレッドシートにたまる）。
+// ≡ の「メモ」で見返して、まとめてコピーもできる。
 (function () {
   'use strict';
   const KEY = 'tq_memo';
@@ -9,16 +9,16 @@
   const add = (where, text) => keep(list().concat([{ at: Date.now(), where: where, text: text }]));
   const remove = (at) => keep(list().filter((m) => m.at !== at));
   const stamp = (t) => { const d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + d.getHours() + ':' + ('0' + d.getMinutes()).slice(-2); };
-  const asText = () => 'タスククエスト メモ\n\n' + list().map((m, i) => (i + 1) + '. ' + stamp(m.at) + '\n場面: ' + m.where + '\nメモ: ' + m.text).join('\n\n');
+  const asText = () => 'タスククエストメモ\n\n' + list().map((m, i) => (i + 1) + '. ' + stamp(m.at) + '\n場面: ' + m.where + '\nメモ: ' + m.text).join('\n\n');
 
   // ---------- 送る ----------
   const FORM = 'https://docs.google.com/forms/d/e/1FAIpQLSdDTeRFhmNU4e1-TsuEn3hfsnZinoT_VJkAj0VWD6U_iL8pdg/formResponse';
-  const ENTRY = 'entry.929910581'; // 「メモ」の欄の 番号
-  const HOST = 'nknknmp.github.io'; // 手元のテストからは 送らない
+  const ENTRY = 'entry.929910581'; // 「メモ」の欄の番号
+  const HOST = 'nknknmp.github.io'; // 手元のテストからは送らない
   const busy = {};
   const canSend = () => location.hostname === HOST;
   const body = (m) => m.text + '\n\n場面: ' + m.where + '\n書いた日時: ' + stamp(m.at);
-  // まだ送っていない物を 送る。返事の中身は 読めないので、通信できたら「送信ずみ」にする
+  // まだ送っていない物を送る。返事の中身は読めないので、通信できたら「送信ずみ」にする
   function flush(done) {
     if (!canSend()) return;
     list().filter((m) => !m.sent && !busy[m.at]).forEach((m) => {
@@ -29,7 +29,7 @@
         delete busy[m.at];
         keep(list().map((x) => (x.at === m.at ? Object.assign({}, x, { sent: true }) : x)));
         if (done) done();
-      }, () => { delete busy[m.at]; }); // 圏外などは 次に開いたときや 次の保存で もう一度
+      }, () => { delete busy[m.at]; }); // 圏外などは次に開いたときや次の保存でもう一度
     });
   }
 
@@ -38,7 +38,7 @@
     if (document.getElementById('memo')) return;
     const back = document.createElement('div');
     back.id = 'memo';
-    back.innerHTML = '<div class="sheet"><b>📝 メモ</b><p class="where"></p><textarea rows="4" placeholder="気になったことを 書く"></textarea><div class="memobtns"><button class="cancel">やめる</button><button class="save">保存して送る</button></div></div>';
+    back.innerHTML = '<div class="sheet"><b>📝 メモ</b><p class="where"></p><textarea rows="4" placeholder="気になったことを書く"></textarea><div class="memobtns"><button class="cancel">やめる</button><button class="save">保存して送る</button></div></div>';
     back.querySelector('.where').textContent = where;
     const area = back.querySelector('textarea');
     const finish = () => { back.remove(); document.body.classList.remove('memo-open'); if (done) done(); };
@@ -54,7 +54,7 @@
     area.focus();
   }
 
-  // まとめてコピー。できないときは false（画面の文字を 長押しでコピーする）
+  // まとめてコピー。できないときは false（画面の文字を長押しでコピーする）
   function copy(area) {
     area.focus();
     area.select();

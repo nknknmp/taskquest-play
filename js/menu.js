@@ -5,7 +5,7 @@
   let cat = 'priority';
   let daily = false;
   let newPt = 1;      // 追加するタスクの pt（追加するたびに 1 に戻る）
-  let editing = null; // pt を直している タスクの id
+  let editing = null; // pt を直しているタスクの id
   let message = '';
 
   function el(tag, cls, text) {
@@ -34,10 +34,110 @@
     const p = panel('メニュー');
     p.appendChild(button('📝 タスク', 'btn wide', () => { message = ''; tasks(); }));
     p.appendChild(button('📁 事件簿', 'btn wide', caseBook));
+    p.appendChild(button('🗺 地図', 'btn wide', worldMap));
+    p.appendChild(button('🛒 お店', 'btn wide', () => { shopMsg = ''; shop(); }));
     const done = window.Memo.list().filter(fixOf).length;
     p.appendChild(button(done ? '✏️ メモ（修正済み ' + done + '件）' : '✏️ メモ', 'btn wide', memos));
     p.appendChild(button(Sound.muted ? '🔇 音：オフ' : '🔊 音：オン', 'btn wide', () => { Sound.setMuted(!Sound.muted); top(); }));
     p.appendChild(button('クレジット', 'btn wide', credits));
+  }
+
+  // 地図: 町全体を小さく描く。いる場所に点、行ける場所の名前、まだ行けない所は暗く
+  const PLACES = { floor1: 'ラリーの家', church: '教会', diner: 'ダイナー', market: 'スーパー', police: '警察署', school: '学校', court: '裁判所', trailer: 'コーディの家', bar: 'バー', george: 'ジョージの家', mall: 'モール' };
+  function worldMap() {
+    const SC = window.SCENARIO;
+    const m = SC.maps.town;
+    const S = 5; // 1マス = 5ドット
+    const w = m.tiles[0].length, h = m.tiles.length;
+    const p = panel('🗺 地図', top);
+    const cv = el('canvas', 'worldmap');
+    cv.width = w * S; cv.height = h * S;
+    const g = cv.getContext('2d');
+    const color = (ch) => {
+      const t = SC.legend[ch] || {};
+      const i = t.img || '';
+      if (t.edge) return '#8a7c80';
+      if (/^road/.test(i)) return '#6c6c76';
+      if (/^walk|curb|sidewalk|plaza/.test(i)) return i === 'plaza' ? '#d9c9a2' : '#cbc6ba';
+      if (/^dirt/.test(i)) return '#a98055';
+      if (/floor|carpet/.test(i)) return '#b98a5a';
+      return '#a3c46c';
+    };
+    m.tiles.forEach((row, y) => { for (let x = 0; x < w; x++) { g.fillStyle = color(row[x]); g.fillRect(x * S, y * S, S, S); } });
+    const fr = (window.TOWN && window.TOWN.f) || {};
+    (m.objects || []).forEach(([name, x, y]) => {
+      const f = fr[name];
+      if (!f) return;
+      const ow = Math.max(1, Math.round(f[2] / 32)), oh = Math.max(1, Math.round(f[3] / 32));
+      const tree = /tree|bush|hedge|pine/.test(name);
+      g.fillStyle = tree ? '#5f8f4a' : /trailer/.test(name) ? '#9a9aa4' : /car|truck|van/.test(name) ? '#c0504d' : '#c9a98a';
+      g.fillRect(x * S, (y + 1 - oh) * S, ow * S, oh * S);
+      if (!tree) { g.strokeStyle = '#5a4a44'; g.lineWidth = 1; g.strokeRect(x * S + 0.5, (y + 1 - oh) * S + 0.5, ow * S - 1, oh * S - 1); }
+    });
+    // まだ行けない所（ポイントで開く所・イベントで開く所）を暗く
+    (m.gates || []).forEach((gt) => {
+      if (Game.save.opened[gt.id]) return;
+      g.fillStyle = 'rgba(20, 20, 40, 0.4)';
+      // 東の門は、その向こう全体がまだ行けない
+      if (gt.id === 'east') g.fillRect(gt.x * S, 0, (w - gt.x) * S, h * S);
+      else g.fillRect(gt.x * S, gt.y * S, (gt.w || 1) * S, (gt.h || 1) * S);
+    });
+    // 場所の名前
+    g.font = 'bold 15px sans-serif';
+    g.textBaseline = 'middle';
+    const seen = {};
+    const used = [];
+    (m.warps || []).forEach((wp) => {
+      const name = PLACES[wp.to];
+      if (!name || seen[wp.to]) return;
+      seen[wp.to] = true;
+      const tw = g.measureText(name).width;
+      const lx = Math.min(w * S - tw - 4, Math.max(2, wp.x * S - tw / 2));
+      let ly = Math.max(10, wp.y * S - 9);
+      // ほかの名前と重なるときは、上へずらす
+      while (used.some(([ux, uy, uw]) => Math.abs(uy - ly) < 16 && lx < ux + uw + 4 && ux < lx + tw + 4)) ly -= 17;
+      used.push([lx, ly, tw]);
+      g.fillStyle = 'rgba(255, 255, 255, 0.85)';
+      g.fillRect(lx - 2, ly - 8, tw + 4, 16);
+      g.fillStyle = '#3a2f3a';
+      g.fillText(name, lx, ly);
+    });
+    // いまいる場所（建物の中なら、その入口に点）
+    const here = Game.save.map === 'town' ? { x: Game.save.x, y: Game.save.y } : (m.warps || []).find((wp) => wp.to === Game.save.map);
+    let dot = null;
+    if (here) {
+      dot = { x: (here.x + 0.5) * S, y: (here.y + 0.5) * S };
+      g.fillStyle = '#e8453c';
+      g.beginPath(); g.arc(dot.x, dot.y, 7, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = '#fff'; g.lineWidth = 2.5; g.stroke();
+    }
+    p.appendChild(cv);
+    const inside = Game.save.map !== 'town' && PLACES[Game.save.map];
+    p.appendChild(el('p', 'hint', '赤い点がいまいる場所' + (inside ? '（' + PLACES[Game.save.map] + 'の中）' : '') + '。暗い所は、まだ行けない。'));
+  }
+
+  // お店: ポイントでラリーの家の飾りを買う
+  let shopMsg = '';
+  function shop() {
+    if (window.Points && window.Points.refresh) window.Points.refresh();
+    Game.refresh();
+    const p = panel('🛒 お店', top);
+    p.appendChild(el('p', '', 'いまのポイント: ' + Game.available() + ' pt\nポイントで家の飾りが買える。買うとラリーの家（1階）に置かれる。'));
+    if (shopMsg) p.appendChild(el('p', 'todo', shopMsg));
+    (window.SCENARIO.shop || []).forEach((it) => {
+      const owned = Game.save.items && Game.save.items[it.id];
+      const row = el('div', 'caserow');
+      const name = el('span', 'casename', (owned ? '✓ ' : '') + it.name + '（' + it.cost + ' pt）');
+      if (it.info) name.appendChild(el('small', 'note', it.info));
+      row.appendChild(name);
+      if (owned) row.appendChild(el('span', 'hint', '買った'));
+      else row.appendChild(button('買う', 'btn again', () => {
+        const r = Game.buy(it.id);
+        shopMsg = r === 'ok' ? it.name + ' を買った。家に置いてある。' : r === 'lack' ? 'ポイントが足りない。（' + it.cost + ' pt 必要）' : '';
+        shop();
+      }));
+      p.appendChild(row);
+    });
   }
 
   // 事件簿: いまの事件（どこへ行くか）と、解決した事件
@@ -48,12 +148,12 @@
     const now = all.find((c) => !Game.save.opened[c.id]);
     const calm = now && Game.save.calm > 0;
     const paperCase = Game.save.paper && all.find((c) => c.id === Game.save.paper);
-    const unseen = now && now.found && Game.save.hunt > 0; // 無線の来ていない事件は 名前も出さない
-    if (paperCase) p.appendChild(el('p', 'todo', '【出していない書類】' + paperCase.paper.title + '（' + paperCase.paper.cost + ' pt）\n署の 自分の机か、マギーに話しかけると 書ける。出すまで 家に帰れない。'));
-    else if (Game.save.rest) p.appendChild(el('p', 'todo', '今日の仕事は おしまい。\n家の 2階の ベッドで 寝ると、次の日になる。'));
-    else p.appendChild(el('p', '', calm || unseen ? 'いまは 通報なし。\n町を 歩いていると、何か あるかもしれない。' : now ? '【いまの事件】' + (now.chap ? now.chap + '\n' : '') + now.title + '\n行き先: ' + now.place + '\n（目印は「！」か 怒りの印）' : '事件は 全部かたづいた。\n平和な町だ。……残念ながら。'));
+    const unseen = now && now.found && Game.save.hunt > 0; // 無線の来ていない事件は名前も出さない
+    if (paperCase) p.appendChild(el('p', 'todo', '【出していない書類】' + paperCase.paper.title + '（' + paperCase.paper.cost + ' pt）\n署の自分の机か、ロレッタに話しかけると書ける。出すまで家に帰れない。'));
+    else if (Game.save.rest) p.appendChild(el('p', 'todo', '今日の仕事はおしまい。\n家の 2階のベッドで寝ると、次の日になる。'));
+    else p.appendChild(el('p', '', calm || unseen ? 'いまは通報なし。\n町を歩いていると、何かあるかもしれない。' : now ? '【いまの事件】' + (now.chap ? now.chap + '\n' : '') + now.title + '\n行き先: ' + now.place + '\n（目印は「！」か怒りの印）' : '事件は全部かたづいた。\n平和な町だ。……残念ながら。'));
     p.appendChild(el('p', '', '解決 ' + done.length + ' / ' + all.length));
-    if (done.some((c) => c.note)) p.appendChild(el('p', 'hint', '📘 は 手続きのメモ。アメリカは 州によって 手順が違い、ゲーム用に 短くしています。'));
+    if (done.some((c) => c.note)) p.appendChild(el('p', 'hint', '📘 は手続きのメモ。アメリカは州によって手順が違い、ゲーム用に短くしています。'));
     done.forEach((c) => {
       const row = el('div', 'caserow');
       const name = el('span', 'casename', '✓ ' + (c.chap ? c.chap + '　' : '') + c.title);
@@ -64,12 +164,12 @@
     });
   }
 
-  // 直したメモ（js/fixed.js の 日時と 同じもの）
+  // 直したメモ（js/fixed.js の日時と同じもの）
   const fixOf = (m) => (window.FIXED || []).find((f) => f.at === window.Memo.stamp(m.at));
-  // 修正済みの 1件: 確認する（現場へ） → 確認OK を 1回押すと 消える
+  // 修正済みの 1件: 確認する（現場へ） → 確認OK を 1回押すと消える
   function fixedRow(m, f) {
     const box = el('div', 'fixed');
-    box.appendChild(el('b', 'tag', f.left ? '一部 修正（残り: ' + f.left + '）' : '修正済み'));
+    box.appendChild(el('b', 'tag', f.left ? '一部修正（残り: ' + f.left + '）' : '修正済み'));
     box.appendChild(el('div', 'body', m.text));
     box.appendChild(el('div', 'what', '→ ' + f.what));
     const row = el('div', 'fixbtns');
@@ -88,17 +188,17 @@
     return box;
   }
 
-  // メモ: 一覧と まとめてコピー
+  // メモ: 一覧とまとめてコピー
   function memos() {
     const p = panel('メモ', top);
     const all = window.Memo.list();
-    p.appendChild(button('＋ いまの場所で メモを書く', 'btn wide', () => window.Memo.open(window.Game.where(), memos)));
+    p.appendChild(button('＋いまの場所でメモを書く', 'btn wide', () => window.Memo.open(window.Game.where(), memos)));
     if (!all.length) {
-      p.appendChild(el('div', 'empty', 'メモは まだない。\n会話中は 右の 📝 から 書ける。'));
+      p.appendChild(el('div', 'empty', 'メモはまだない。\n会話中は右の 📝 から書ける。'));
       return;
     }
     if (window.Memo.canSend() && all.some((m) => !m.sent)) {
-      p.appendChild(button('未送信を 送る', 'btn wide', () => window.Memo.flush(memos)));
+      p.appendChild(button('未送信を送る', 'btn wide', () => window.Memo.flush(memos)));
     }
     const msg = el('div', 'msg');
     const area = el('textarea', 'all');
@@ -106,10 +206,10 @@
     area.readOnly = true;
     area.value = window.Memo.asText();
     p.appendChild(button('全部コピー', 'btn wide', () => {
-      msg.textContent = window.Memo.copy(area) ? 'コピーしました。そのまま 貼りつけてください。' : '下の文字を 長押しして コピーしてください。';
+      msg.textContent = window.Memo.copy(area) ? 'コピーしました。そのまま貼りつけてください。' : '下の文字を長押ししてコピーしてください。';
     }));
     p.appendChild(msg);
-    // 直したメモを 上に まとめる
+    // 直したメモを上にまとめる
     all.filter(fixOf).reverse().forEach((m) => p.appendChild(fixedRow(m, fixOf(m))));
     all.filter((m) => !fixOf(m)).reverse().forEach((m) => {
       const row = el('div', 'memoitem');
@@ -130,7 +230,7 @@
     p.appendChild(el('p', '', '画像素材\nModern Interiors / Modern Exteriors\nLimeZu（limezu.itch.io）\n\nSprout Lands\nCup Nooble（cupnooble.itch.io）\n\n町の家・車・小物\nGoogle Gemini で生成した画像を加工（一部は描き足し）\n\n繁華街の植物\nドット絵世界 http://yms.main.jp'));
   }
 
-  // −　[数字]pt　＋ （数字は そのまま打ちこめる）。打っている途中に 画面を描き直さない
+  // −　[数字]pt　＋（数字はそのまま打ちこめる）。打っている途中に画面を描き直さない
   function stepper(value, onChange) {
     const box = el('span', 'stepper');
     let now = value;
@@ -162,7 +262,7 @@
     return box;
   }
 
-  // カテゴリの 追加・名前の変更・並べ替え・削除
+  // カテゴリの追加・名前の変更・並べ替え・削除
   function categories() {
     const save = Game.save;
     const list = Tasks.cats(save);
@@ -209,7 +309,7 @@
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) add(); });
     p.appendChild(input);
     p.appendChild(button('カテゴリを追加', 'btn wide addcat', add));
-    p.appendChild(el('p', '', '名前は そのまま書きかえられます（12文字まで・同じ名前は つけられません）。'));
+    p.appendChild(el('p', '', '名前はそのまま書きかえられます（12文字まで・同じ名前はつけられません）。'));
   }
 
   function tasks() {
@@ -234,7 +334,7 @@
     p.appendChild(input);
 
     const opts = el('div', 'row');
-    // 画面を描き直しても、打ちかけの名前は 残す
+    // 画面を描き直しても、打ちかけの名前は残す
     const redraw = (fn) => {
       const typed = input.value;
       fn();
@@ -276,7 +376,7 @@
       const label = el('div', 'label');
       label.appendChild(el('div', '', t.name));
       label.appendChild(el('small', '', Tasks.catName(save, t.cat) + (t.daily ? '・毎日' : '') + (done ? '（今日は済）' : '')));
-      // pt の札を押すと その場で pt と カテゴリを 変えられる
+      // pt の札を押すとその場で pt とカテゴリを変えられる
       const chip = button(Tasks.ptOf(t) + 'pt', 'ptchip' + (editing === t.id ? ' on' : ''), () => { editing = editing === t.id ? null : t.id; tasks(); });
       if (editing === t.id) {
         label.appendChild(stepper(Tasks.ptOf(t), (v) => { Tasks.setPt(save, t.id, v); Game.store(); chip.textContent = v + 'pt'; }));
