@@ -8,8 +8,45 @@
   'use strict';
   const S = window.SCENARIO;
 
-  // ---------- 土の道 ----------
-  S.legend.d = { img: 'dirt', mix: [['dirt2', 25], ['dirt3', 25]] };
+  // ---------- 道（Sprout Lands の 少し濃い草。縁・外の角・内側の角） ----------
+  //   地図には ぜんぶ 'd' と 書いて、あとで autotile() が まわり 8マスを 見て 合う絵に 置きかえる。
+  //   絵の名前は path_<番号>。番号は 上1・右2・下4・左8・右上16・右下32・左下64・左上128 の 足し算（ななめは 両どなりが 道のときだけ）
+  // 道の まわりに 草の かたまりや 小石を ちらして、縁の まっすぐな 感じを なくす（歩くのは じゃましない 平たい物。毎回 同じ場所）
+  const SIDE = ['tuft_small', 'tuft_pair', 'tuft_small', 'tuft', 'tuft', 'flower_white_small', 'tuft_pair', 'pebble', 'flower_yellow_small', 'tuft_small', 'tuft_pair'];
+  function roadside(tiles, x0, y0, x1, y1) {
+    const at = (x, y) => tiles[y] && tiles[y][x];
+    const out = [];
+    for (let y = y0; y < y1; y++) {
+      for (let x = x0; x < x1; x++) {
+        const here = at(x, y);
+        if (here !== 'd' && here !== '.' && here !== 'F') continue;
+        const near = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => at(x + dx, y + dy));
+        const edge = here === 'd' ? near.some((c) => c === '.' || c === 'F') : near.includes('d');
+        if (!edge) continue;
+        const h = (Math.imul(x * 374761393 + y * 668265263, 1274126177) >>> 8) % 100;
+        if (h < (here === 'd' ? 5 : 30)) out.push([here === 'd' ? (h % 4 ? 'tuft_small' : 'pebble') : SIDE[h % SIDE.length], x, y]);
+      }
+    }
+    return out;
+  }
+  const pathCh = (mask) => String.fromCharCode(0x100 + mask);
+  function autotile(m) {
+    const src = m.tiles.map((r) => r.split(''));
+    const H = src.length, W = src[0].length;
+    // となりも 道か。地図の外へ 続くのと、下の 車道に 出る所は、縁を 付けない
+    const on = (x, y) => x < 0 || y < 0 || x >= W || y >= H || src[y][x] === 'd' || (src[y][x] === '#' && y > 0 && src[y - 1][x] !== '.');
+    m.tiles = src.map((r, y) => r.map((ch, x) => {
+      if (ch !== 'd') return ch;
+      const n = on(x, y - 1), e = on(x + 1, y), s = on(x, y + 1), w = on(x - 1, y);
+      let mask = (n ? 1 : 0) + (e ? 2 : 0) + (s ? 4 : 0) + (w ? 8 : 0);
+      if (n && e && on(x + 1, y - 1)) mask += 16;
+      if (s && e && on(x + 1, y + 1)) mask += 32;
+      if (s && w && on(x - 1, y + 1)) mask += 64;
+      if (n && w && on(x - 1, y - 1)) mask += 128;
+      S.legend[pathCh(mask)] = { img: 'path_' + mask };
+      return pathCh(mask);
+    }).join(''));
+  }
 
   // ---------- 山中の トレーラー集落 ----------
   //   町の 北西（x 3〜30, y 1〜17）の 林を 切り開く。南の歩道（y 18）から 土の道（x 31〜33）を 北へ、
@@ -161,7 +198,9 @@
       const fill = (x0, y0, x1, y1, c) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) g[y][x] = c; };
       // 山の中（トレーラー集落）は 別の地図 mountain。町の北は 林にして、3か所の入口だけ あける
       fill(34, 0, 36, 18, '.');         // 白い柵まで 草（すきまの『通れない 透明な ブロック』を なくす）
-      fill(31, 0, 34, 20, 'd');         // 西の入口: 土の道を 北の端まで（車の道。山の地図の 集落へつづく）
+      fill(31, 0, 34, 20, '.');
+      // 西の入口: 道を 北の端まで（車の道。山の地図の 集落へつづく）。まっすぐに せず、少し 曲げる
+      [[31, 0, 34, 4], [30, 4, 33, 8], [31, 8, 34, 11], [32, 11, 35, 14], [31, 14, 34, 20]].forEach(([x0, y0, x1, y1]) => fill(x0, y0, x1, y1, 'd'));
       for (let x = 34; x < g[0].length; x++) if (x !== 47 && x !== 66) g[0][x] = 'F';   // 北の端は ふさぐ（入口 2か所は 家と家の すきま）
     },
     zone(z) {
@@ -222,16 +261,27 @@
       const mt = Array.from({ length: MH }, () => Array(MW).fill('F'));
       const rect = (x0, y0, x1, y1, c) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (mt[y] && mt[y][x] !== undefined) mt[y][x] = c; };
       rect(5, 3, 35, 17, '.');           // 集落の 空き地（南の トレーラーの 前まで）
-      rect(5, 9, 35, 11, 'd');           // 集落の 土の道（東西）
-      rect(33, 12, 35, 45, 'd');         // 車の道（町の 西の入口から 集落へ）
-      rect(36, 26, 47, 27, 'd');         // 山道（赤い道）
-      rect(40, 6, 41, 27, 'd');          // 集落のそばを とおる 山道
-      rect(40, 6, 62, 7, 'd');
-      rect(61, 6, 62, 38, 'd');
-      rect(61, 36, 66, 37, 'd');
-      rect(46, 28, 47, 45, 'd');         // 中の入口（家と家のすきま）から
-      rect(65, 38, 66, 45, 'd');         // 東の入口から
-      rect(37, 17, 40, 18, 'd');         // 集落が 木の間に見える 行き止まり
+      // 道は「踏み固めて できた道」に 見えるよう、少しずつ 曲げて、太い所と 細い所を 作る（[x0, y0, x1, y1]）。となり合う 区切りは かならず 重ねる
+      [
+        // 集落の 道（東西）
+        [5, 9, 35, 10], [9, 11, 15, 11], [22, 11, 28, 11], [31, 11, 35, 11],
+        // 車の道（町の 西の入口から 集落へ）。12〜25 は 道をふさぐ木の 所なので 横に ずらさない
+        [33, 12, 34, 15], [33, 16, 35, 27], [33, 28, 34, 30], [32, 31, 34, 33], [32, 34, 35, 35], [34, 36, 35, 39], [33, 40, 35, 45],
+        // 山道（赤い道）
+        [36, 26, 39, 27], [40, 27, 43, 28], [43, 26, 47, 27],
+        // 集落のそばを とおる 山道
+        [40, 6, 41, 9], [41, 10, 42, 13], [40, 14, 42, 16], [40, 17, 41, 21], [41, 22, 42, 24], [40, 25, 41, 27],
+        // 北を まわる道
+        [40, 6, 44, 7], [45, 5, 49, 6], [50, 5, 53, 7], [54, 7, 57, 8], [58, 6, 62, 7],
+        // 東を 下る道
+        [61, 6, 62, 11], [62, 12, 63, 15], [61, 16, 63, 18], [60, 19, 61, 24], [61, 25, 62, 28], [62, 29, 63, 32], [61, 33, 62, 38],
+        [61, 36, 63, 37], [64, 37, 66, 38],
+        // 中の入口（家と家のすきま）から
+        [46, 28, 47, 30], [45, 31, 46, 34], [45, 35, 47, 37], [47, 38, 48, 41], [46, 42, 47, 45],
+        // 東の入口から
+        [65, 38, 66, 40], [64, 41, 66, 42], [65, 43, 66, 45],
+      ].forEach(([x0, y0, x1, y1]) => rect(x0, y0, x1, y1, 'd'));
+      rect(32, 3, 35, 8, 'F');           // 木で うめる所（ユーザーの指示）: 集落の 東の はし
       const mobj = [];
       for (let j = 0, y = 0; y <= MH - 3; y += 2, j++) {
         for (let x = -(j % 2); x < MW; x += 3) {
@@ -241,9 +291,34 @@
         }
       }
       TRAILERS.forEach(([n, x, y]) => mobj.push([n, x + SX, y + SY]));
-      // 集落への 車の道は、木が おいしげって 通れない（万引きの事件 lr1 が 終わると 木が なくなる）。見えないブロックは 置かない。
-      // 木は 根元の 1マス（まん中の 下）だけが 通れないので、道の 3マス（33〜35）に 根元が 横並びに なるように 1マスずつ ずらして 置く
-      [[32, 16], [34, 16], [32, 18], [33, 18], [34, 18]].forEach(([x, y]) => mobj.push(['tree_big', x, y, { hideAfter: 'lr1' }]));
+      // 木で うめる所（ユーザーが オレンジで 囲った所）。まわりの林と 同じ並び（2行ごと・3マス間隔・1行おきに 1マスずらす）で うめる。
+      // 車の道に かかる木は、万引きの事件（lr1）が 終わると なくなる
+      for (let j = 1; j <= 8; j++) {
+        const y = j * 2;
+        for (let k = 10; k <= 13; k++) {
+          const x = 3 * k - (j % 2);
+          if (x < 32 || x + 2 > 39 || mobj.some((o) => o[1] === x && o[2] === y)) continue;
+          let road = false;
+          for (let yy = y; yy < y + 3; yy++) for (let xx = x; xx < x + 3; xx++) if (mt[yy][xx] === 'd') road = true;
+          mobj.push(road ? ['tree_big', x, y, { hideAfter: 'lr1' }] : ['tree_big', x, y]);
+        }
+      }
+      // 集落への 車の道は、木が おいしげって 通れない（万引きの事件 lr1 が 終わると 木が なくなる）。
+      // ここも まわりと 同じ並び（同じ密度）の 3本。道の まん中の 木だけでは 両はしを 通れてしまうので、
+      // 枝葉の 下の 両はし（also）も 通れなくする
+      [[32, 18], [35, 18]].forEach(([x, y]) => mobj.push(['tree_big', x, y, { hideAfter: 'lr1' }]));
+      mobj.push(['tree_big', 33, 20, { hideAfter: 'lr1', also: [[0, 1], [2, 1]] }]);
+      // 道が 曲がって できた すきまにも 木を 足す。並びを 左右に ずらして、道に かからない 所だけに 置く
+      //   （道に 枝が かかると、通れるのに ふさがって 見える）。集落と 道をふさぐ木の まわりは 足さない
+      for (let y = 0; y <= MH - 3; y += 2) {
+        for (let x = 0; x + 3 <= MW; x++) {
+          if ((x < 39 && y < 24) || mobj.some((o) => o[0] === 'tree_big' && o[2] === y && Math.abs(o[1] - x) < 3)) continue;
+          let wood = true;
+          for (let yy = y; yy < y + 3 && wood; yy++) for (let xx = x; xx < x + 3; xx++) if (mt[yy][xx] !== 'F') { wood = false; break; }
+          if (wood) mobj.push(['tree_big', x, y]);
+        }
+      }
+      mobj.push(...roadside(mt, 0, 0, MW, MH));
       const md = DOOR(TRAILERS[0]);
       const mwarps = [{ x: md[0] + SX, y: md[1] + SY, to: 'trailer', tx: 10, ty: 12, dir: 'up' }];
       const mlooks = TRAILERS.slice(1).map((t) => { const p = DOOR(t); return { x: p[0] + SX, y: p[1] + SY, text: ['留守のようだ。ドアは閉まっている。'] }; });
@@ -262,6 +337,9 @@
         edges: { down: [{ max: 40, to: 'town', tx: 32, ty: 1 }, { max: 56, to: 'town', tx: 47, ty: 1 }, { to: 'town', tx: 66, ty: 1 }] },
       };
       S.maps.town.edges = { up: [{ max: 40, to: 'mountain', tx: 34, ty: 44 }, { max: 56, to: 'mountain', tx: 47, ty: 44 }, { to: 'mountain', tx: 66, ty: 44 }] };
+      S.maps.town.objects.push(...roadside(S.maps.town.tiles, 29, 1, 36, 18));
+      autotile(S.maps.town);
+      autotile(S.maps.mountain);
       const exitTo = DOOR(TRAILERS[0]);
       // コーディの トレーラーの 中（小さな 部屋を 画面の まん中に）
       const W = 21, H = 15;

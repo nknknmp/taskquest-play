@@ -202,7 +202,9 @@
   const inRect = (x, y, rx, ry, w, h) => x >= rx && x < rx + w && y >= ry && y < ry + h;
   const gateAt = (x, y) => (map().gates || []).find((g) => !save.opened[g.id] && inRect(x, y, g.x, g.y, g.w || 1, g.h || 1));
   function objectBlocks(x, y) {
-    return objectsOf(map()).some(([name, ox, oy]) => {
+    return objectsOf(map()).some(([name, ox, oy, opt]) => {
+      // 4つ目の also: この物で ほかにも 通れなくする マス（物の左上からの位置。枝葉の下など）
+      if (opt && opt.also && opt.also.some(([cx, cy]) => x === ox + cx && y === oy + cy)) return true;
       const m = artOf(map()).meta[name];
       // 町の物は通れないマスを 1つずつ（cells）、室内の物は四角（solid）で決めてある
       if (m && m.cells) return m.cells.some(([cx, cy]) => x === ox + cx && y === oy + cy);

@@ -105,7 +105,7 @@
       if (t.edge) return '#8a7c80';
       if (/^road/.test(i)) return '#6c6c76';
       if (/^walk|curb|sidewalk|plaza/.test(i)) return i === 'plaza' ? '#d9c9a2' : '#cbc6ba';
-      if (/^dirt/.test(i)) return '#a98055';
+      if (/^(dirt|path)/.test(i)) return '#8fae5c';
       if (/floor|carpet/.test(i)) return '#b98a5a';
       return '#a3c46c';
     };
