@@ -68,7 +68,9 @@
   // 買った飾り（SC.shop）を地図の objects に足した一覧。古いセーブ（items なし）でも空
   const objectsOf = (m) => {
     const own = (SC.shop || []).filter((s) => save.items && save.items[s.id] && SC.maps[s.map] === m);
-    return own.length ? (m.objects || []).concat(own.map((s) => [s.obj, s.x, s.y])) : (m.objects || []);
+    // 4つ目 { hideAfter: '事件名' } の物は、その事件が終わると 消える（道をふさぐ木）
+    const base = (m.objects || []).filter((o) => !(o[3] && o[3].hideAfter && save.opened[o[3].hideAfter]));
+    return own.length ? base.concat(own.map((s) => [s.obj, s.x, s.y])) : base;
   };
   const warpAt = (x, y) => (map().warps || []).find((w) => w.x === x && w.y === y);
   // ---------- 事件（順番に 1件ずつ。中身は scenario.js の cases と events） ----------
@@ -434,7 +436,7 @@
   // ロックされている所のバー（黄色と黒のしま）。横長なら横向き、そうでなければ縦向き
   function drawLocks(m, cx, cy) {
     const groups = {};
-    (m.gates || []).filter((g) => !save.opened[g.id]).forEach((g) => {
+    (m.gates || []).filter((g) => !save.opened[g.id] && !g.hidden).forEach((g) => {
       const key = g.id + (g.part || ''); // part が違えば離れた所の別のバー（鍵は同じ）
       const r = groups[key] || (groups[key] = { x0: g.x, y0: g.y, x1: g.x + (g.w || 1), y1: g.y + (g.h || 1), sign: null, gate: g });
       Object.assign(r, { x0: Math.min(r.x0, g.x), y0: Math.min(r.y0, g.y), x1: Math.max(r.x1, g.x + (g.w || 1)), y1: Math.max(r.y1, g.y + (g.h || 1)) });

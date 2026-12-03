@@ -32,7 +32,7 @@
   //   名前（台本の ＜…＞）→ 調べる所（faced tile の 範囲）。もとの look と同じ場所なら、もとの文のあとに つなげる
   const HOUSE_SPOTS = {
     'ラリーの部屋・ベッドの下': ['floor2', 2, 2, 1, 2], 'ラリーの部屋・サイドボードの引き出し': ['floor2', 3, 2], 'ラリーの部屋・机の引き出し': ['floor2', 5, 2],
-    'ラリーの部屋・本棚の本の間': ['floor2', 6, 2], 'ラリーの部屋・窓': ['floor2', 7, 3],
+    'ラリーの部屋・戸棚の中': ['floor2', 6, 2], 'ラリーの部屋・窓': ['floor2', 7, 3],
     '主寝室・鏡台': ['floor2', 1, 10, 1, 2], '主寝室・ダブルベッド': ['floor2', 4, 7, 2, 3], '主寝室・左のサイドボード': ['floor2', 3, 7, 1, 2], '主寝室・右のサイドボード': ['floor2', 6, 7, 1, 2], '主寝室・洋服ダンス': ['floor2', 1, 8, 2],
     '予備の部屋・洋服ダンス': ['floor2', 14, 8, 2], '予備の部屋・本棚': ['floor2', 16, 8, 2], '予備の部屋・ベッド': ['floor2', 19, 7, 1, 3], '予備の部屋・サイドボード': ['floor2', 18, 8],
     'バスルーム・トイレ': ['floor2', 18, 1], 'バスルーム・タオル': ['floor2', 14, 1], 'バスルーム・観葉植物': ['floor2', 19, 2], 'バスルーム・バスタブの足元': ['floor2', 17, 4],
@@ -160,6 +160,7 @@
     ground(g) {
       const fill = (x0, y0, x1, y1, c) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) g[y][x] = c; };
       // 山の中（トレーラー集落）は 別の地図 mountain。町の北は 林にして、3か所の入口だけ あける
+      fill(34, 0, 36, 18, '.');         // 白い柵まで 草（すきまの『通れない 透明な ブロック』を なくす）
       fill(31, 0, 34, 20, 'd');         // 西の入口: 土の道を 北の端まで（車の道。山の地図の 集落へつづく）
       for (let x = 34; x < g[0].length; x++) if (x !== 47 && x !== 66) g[0][x] = 'F';   // 北の端は ふさぐ（入口 2か所は 家と家の すきま）
     },
@@ -199,7 +200,7 @@
       [['lr0w', 19, 40], ['lr0c', 101, 40], ['lr0d', 65, 67], ['lr0e1', 19, 71]].forEach(([id, gx, gy]) => z.gates.push({ id, x: gx, y: gy, w: 1, h: 1, event: true, mark: false, text: id === 'lr0w' ? workText : doorText }));
       z.warps.push({ x: 19, y: 71, to: 'mall', tx: 10, ty: 12, dir: 'up' });
       // お隣の奥さん: ラリーの家の前にいて、家を売る話に 嫌味を言う
-      z.npcs.push({ img: 'clara', x: 54, y: 15, dir: 'left', name: 'お隣の奥さん', mark: false, talk: [['早く売れるといいわね。……その値段じゃ、無理でしょうけど。'], ['出ていくなら、挨拶くらいしてちょうだいね。']] });
+      z.npcs.push({ img: 'clara', x: 55, y: 15, dir: 'left', name: 'お隣の奥さん', mark: false, route: [{ x: 55, y: 15, wait: 2500, face: 'left' }, { x: 55, y: 17, wait: 800 }, { x: 59, y: 17, wait: 2500, face: 'up' }, { x: 59, y: 15, wait: 800 }, { x: 62, y: 16, wait: 1500, face: 'left' }, { x: 59, y: 15, wait: 600 }], talk: [['早く売れるといいわね。……その値段じゃ、無理でしょうけど。'], ['出ていくなら、挨拶くらいしてちょうだいね。']] });
       // 町の中の 人（コーディ・ガイ・リアム・ジェイミー）
       const tn = (id, img, name, x, y, dir, o) => z.npcs.push(Object.assign({ img, x, y, dir, name, only: id }, o || {}));
       const tby = (id, img, name, x, y, dir, voice) => z.npcs.push(bystander(img, name, id, x, y, dir, voice));
@@ -236,6 +237,8 @@
         }
       }
       TRAILERS.forEach(([n, x, y]) => mobj.push([n, x + SX, y + SY]));
+      // 集落への 車の道は、木が おいしげって 通れない（万引きの事件 lr1 が 終わると 木が なくなる）
+      mobj.push(['tree_big', 32, 18, { hideAfter: 'lr1' }], ['tree_big', 35, 18, { hideAfter: 'lr1' }], ['tree_big', 33, 19, { hideAfter: 'lr1' }]);
       const md = DOOR(TRAILERS[0]);
       const mwarps = [{ x: md[0] + SX, y: md[1] + SY, to: 'trailer', tx: 10, ty: 12, dir: 'up' }];
       const mlooks = TRAILERS.slice(1).map((t) => { const p = DOOR(t); return { x: p[0] + SX, y: p[1] + SY, text: ['留守のようだ。ドアは閉まっている。'] }; });
@@ -246,7 +249,7 @@
         objects: mobj,
         warps: mwarps,
         looks: mlooks,
-        gates: [{ id: 'lr1', x: 33, y: 19, w: 3, h: 1, event: true, mark: false, text: ['（山の中へ続く 土の道だ。）', '（いまは 行く用事がない。）'] }],
+        gates: [{ id: 'lr1', x: 33, y: 19, w: 3, h: 1, event: true, mark: false, hidden: true, text: ['（山の中へ続く 土の道だ。）', '（いまは 行く用事がない。）'] }],
         npcs: [
           bystander('cody', 'コーディ', 'lr2', 8, 8, 'down', []),
           bystander('guy', 'ガイ', 'lr2', 10, 10, 'left', ['ガイ']),

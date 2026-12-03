@@ -639,7 +639,7 @@ window.SCENARIO = {
         ['nightstand', 3, 1],
         ['desk', 4, 0],
         ['chair', 4, 2],
-        ['bookshelf_s', 6, 0],       // 小さい本棚（机の右）
+        ['cabinet_s', 6, 0],         // 1マスの細い戸棚（机の右。アルバムなどが入っている）
         // 奥の右: バスルーム
         ['towels', 14, 0],
         ['washstand', 16, 0],
